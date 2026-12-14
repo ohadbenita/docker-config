@@ -36,7 +36,7 @@ See the [central backup and recovery guide](./docs/backup-and-recovery.md) for S
 
 ## Image updates
 
-WUD checks Beelink media images at 09:45 Asia/Jerusalem. The media-only updater runs at 10:00, after the scan. The Synology WUD instance checks the primary Cloudflare Tunnel at 03:00 and its replica at 03:15 Asia/Jerusalem; startup and event-driven checks are disabled so updates run in the overnight window. WUD can update itself. Media updates use a 60-second running grace period and support rollback of the last run. See [media update notes](./beelink/admin/MEDIA-AUTO-UPDATE.md) for monitoring and rollback steps.
+The central WUD instance checks Beelink media images at 09:45 Asia/Jerusalem. The media-only updater runs at 10:00, after the scan. At 03:00 Asia/Jerusalem, the same instance checks the two named Synology Cloudflare Tunnel containers through its mTLS watcher. Startup and event-driven checks are disabled for that watcher, and digest tracking covers the mutable `latest` tag. WUD can update itself. Media updates use a 60-second running grace period and support rollback of the last run. See [media update notes](./beelink/admin/MEDIA-AUTO-UPDATE.md) for monitoring and rollback steps.
 
 ## Validation
 

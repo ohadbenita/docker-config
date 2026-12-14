@@ -18,7 +18,7 @@ services:
     labels:
       - "wud.watch=true"
       - "wud.watch.digest=true"
-      - "wud.trigger.docker.local.enabled=true"
+      - "wud.trigger.docker.synology.enabled=true"
       - "wud.rollback.enable=true"
 
   cloudflare-tunnel-replica:
@@ -38,5 +38,5 @@ services:
     labels:
       - "wud.watch=true"
       - "wud.watch.digest=true"
-      - "wud.trigger.docker.local.enabled=true"
+      - "wud.trigger.docker.synology.enabled=true"
       - "wud.rollback.enable=true"
