@@ -56,9 +56,8 @@ async function main() {
     } catch {
         throw new Error('WUD did not provide a valid batch of updated containers');
     }
-    if (!Array.isArray(eventContainers) || !eventContainers.some((c) => TUNNEL_NAMES.includes(c.name))) {
-        throw new Error('The update batch did not include either Synology tunnel');
-    }
+    if (!Array.isArray(eventContainers)) throw new Error('WUD did not provide a batch of updated containers');
+    if (!eventContainers.some((c) => TUNNEL_NAMES.includes(c.name))) return;
 
     const authorization = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
     const apiRequest = async (path, options = {}) => {
