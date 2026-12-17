@@ -37,7 +37,7 @@ services:
 
 
   jellyfin:
-    image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls60
+    image: lscr.io/linuxserver/jellyfin:latest
     container_name: media-jellyfin
     restart: unless-stopped
 
@@ -70,10 +70,12 @@ services:
       - 8.8.8.8
 
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.trigger.dockercompose.media.enabled=false"
+      - "wud.rollback.enable=true"
       - "wud.watch=true"
-      - 'wud.tag.include=^12\.4ubu2604-ls\d+$$'
+      - 'wud.tag.include=latest'
+      - "wud.watch.digest=true"
 
   transmission:
     image: lscr.io/linuxserver/transmission:4.1.4
