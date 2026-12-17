@@ -87,10 +87,10 @@ services:
       - WUD_TRIGGER_DOCKER_LOCAL_INCLUDEBYDEFAULT=false
       - WUD_TRIGGER_DOCKER_LOCAL_ROLLBACK=true
       - WUD_TRIGGER_DOCKER_LOCAL_ROLLBACKGRACE=60000
-      # These triggers only see the exact tunnel names allowed by their watchers.
-      # The batch command below invokes the Docker trigger one tunnel at a time.
+      # Only the two Synology containers opt into the remote Docker trigger via labels.
+      # The batch command returns immediately unless its batch contains a tunnel.
       - WUD_TRIGGER_DOCKER_SYNOLOGY_AUTO=false
-      - WUD_TRIGGER_DOCKER_SYNOLOGY_INCLUDEBYDEFAULT=true
+      - WUD_TRIGGER_DOCKER_SYNOLOGY_INCLUDEBYDEFAULT=false
       - WUD_TRIGGER_DOCKER_SYNOLOGY_ROLLBACK=true
       - WUD_TRIGGER_DOCKER_SYNOLOGY_ROLLBACKGRACE=60000
       - WUD_TRIGGER_COMMAND_CLOUDFLARED_CMD=node /wud/synology-cloudflared-rollout.js
@@ -99,7 +99,7 @@ services:
       - WUD_TRIGGER_COMMAND_CLOUDFLARED_EVENTS=available
       - WUD_TRIGGER_COMMAND_CLOUDFLARED_MODE=batch
       - WUD_TRIGGER_COMMAND_CLOUDFLARED_ONCE=false
-      - WUD_TRIGGER_COMMAND_CLOUDFLARED_INCLUDEBYDEFAULT=false
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_INCLUDEBYDEFAULT=true
       - WUD_WATCHER_LOCAL_WATCHBYDEFAULT=false
       - WUD_AUTH_ADMIN_USER=${WUD_AUTH_ADMIN_USER}
       - WUD_AUTH_ADMIN_PASSWORD=${WUD_AUTH_ADMIN_PASSWORD}
