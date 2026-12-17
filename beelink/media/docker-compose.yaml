@@ -78,7 +78,7 @@ services:
       - "wud.watch.digest=true"
 
   transmission:
-    image: lscr.io/linuxserver/transmission:4.1.4
+    image: lscr.io/linuxserver/transmission:4.1.5
     container_name: media-transmission
     restart: unless-stopped
     network_mode: host
@@ -110,14 +110,28 @@ services:
       - TZ=Asia/Jerusalem
     volumes:
       - /opt/media/radarr/config:/config
-      - /mnt/synology/jellyfin/downloads:/downloads
-      - /mnt/synology/jellyfin/Movies:/movies
+      # One mount lets the importer link completed torrents into the library.
+      - /mnt/synology/jellyfin:/data
+    tmpfs:
+      - /data/config:ro
+      - /data/#recycle:ro
+      - /data/Kids Movies:ro
+      - /data/TV Shows:ro
+    # Keep existing application and download client paths across recreations.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        ln -sfn /data/downloads /downloads
+        ln -sfn "/data/Movies" /movies
+        exec /init
     dns:
       - 1.1.1.1
       - 8.8.8.8
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.trigger.dockercompose.media.enabled=false"
+      - "wud.rollback.enable=true"
       - "wud.watch=true"
 
   
@@ -133,8 +147,21 @@ services:
       - TZ=Asia/Jerusalem
     volumes:
       - /opt/media/sonarr/config:/config
-      - /mnt/synology/jellyfin/downloads:/downloads
-      - /mnt/synology/jellyfin/TV Shows:/tv
+      # One mount lets the importer link completed torrents into the library.
+      - /mnt/synology/jellyfin:/data
+    tmpfs:
+      - /data/config:ro
+      - /data/#recycle:ro
+      - /data/Kids Movies:ro
+      - /data/Movies:ro
+    # Keep existing application and download client paths across recreations.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        ln -sfn /data/downloads /downloads
+        ln -sfn "/data/TV Shows" /tv
+        exec /init
     dns:
       - 1.1.1.1
       - 8.8.8.8
