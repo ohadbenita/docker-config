@@ -1,0 +1,1 @@
+* * * * * /usr/bin/flock -n /opt/stacks/admin/fiber-monitor/.lock /usr/bin/python3 /opt/stacks/admin/fiber-monitor/heartbeat.py 2>&1 | /usr/bin/logger -t fiber-heartbeat

@@ -1,0 +1,14 @@
+# Independent of the gateway's own table. No changes to the UDR or LAN.
+table ip fiber_guard
+delete table ip fiber_guard
+table ip fiber_guard {
+    set endpoints {
+        type ipv4_addr
+        flags timeout
+        timeout 30s
+    }
+    chain from_backup {
+        type filter hook prerouting priority -150; policy accept;
+        iifname "gre1" ip daddr @endpoints tcp dport 443 counter drop
+    }
+}
