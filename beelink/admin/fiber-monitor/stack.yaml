@@ -43,12 +43,6 @@ Resources:
         - Id: availability
           Expression: FILL(beat, 0)
           ReturnData: true
-  LastReported:
-    Type: AWS::SSM::Parameter
-    Properties:
-      Name: !Sub '/${AWS::StackName}/last-reported'
-      Type: String
-      Value: OK
   Reader:
     Type: AWS::IAM::Role
     Properties:
@@ -67,9 +61,6 @@ Resources:
                 Action: cloudwatch:DescribeAlarms
                 Resource: !GetAtt Alarm.Arn
               - Effect: Allow
-                Action: [ssm:GetParameter, ssm:PutParameter]
-                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${LastReported}'
-              - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !GetAtt Logs.Arn
   Logs:
@@ -87,31 +78,17 @@ Resources:
       Timeout: 8
       Environment:
         Variables:
-          LAST: !Ref LastReported
           DOMAIN: !Ref Domain
           ALARM: !Ref Alarm
       Code:
         ZipFile: |
           import os, json, boto3
-          from datetime import datetime, timezone
-          from zoneinfo import ZoneInfo
-          ssm = boto3.client("ssm")
           cw = boto3.client("cloudwatch")
-          def reported(now):
-              name = os.environ["LAST"]
-              previous = ssm.get_parameter(Name=name)["Parameter"]["Value"]
-              if not 9 <= now.astimezone(ZoneInfo("Asia/Jerusalem")).hour < 23:
-                  return previous
-              alarms = cw.describe_alarms(AlarmNames=[os.environ["ALARM"]])["MetricAlarms"]
-              state = alarms[0]["StateValue"] if alarms else "UNKNOWN"
-              if state != previous:
-                  ssm.put_parameter(Name=name, Type="String", Value=state, Overwrite=True)
-              return state
-
           def handler(event, context):
               if event.get("requestContext", {}).get("domainName") != os.environ["DOMAIN"]:
                   return {"statusCode": 403, "body": ""}
-              state = reported(datetime.now(timezone.utc))
+              alarms = cw.describe_alarms(AlarmNames=[os.environ["ALARM"]])["MetricAlarms"]
+              state = alarms[0]["StateValue"] if alarms else "UNKNOWN"
               return {"statusCode": 200 if state == "OK" else 503,
                       "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
                       "body": json.dumps({"status": state})}

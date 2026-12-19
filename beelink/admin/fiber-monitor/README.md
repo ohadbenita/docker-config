@@ -80,17 +80,3 @@ Delete the publisher access key in IAM using the stack Publisher output,
 remove the private host file and job directory, and delete only the
 HomeFiberMonitor stack. Remove the empty ip fiber_guard table via vmssh
 with `sudo nft delete table ip fiber_guard`. Keep the shared domain.
-
-## Quiet hours
-
-Only this monitor follows the 09:00–23:00 Asia/Jerusalem window.
-CloudWatch evaluates continuously. The status function stores the last
-daytime result in a single SSM parameter (initially OK) and returns that
-result overnight. Run `python3 -m unittest test_status` for winter and
-summer boundary tests. If an outage starts and ends overnight, only
-CloudWatch records it. If the state is still different at 09:00, the next
-daytime poll picks it up. Use CloudWatch history for actual outage times.
-This is not a phone-level mute. Delayed notifications, retries around
-23:00 or failures of the HTTPS endpoint itself can still cause overnight
-push alerts. A monitor already down at bedtime remains down until a
-daytime poll sees recovery.
