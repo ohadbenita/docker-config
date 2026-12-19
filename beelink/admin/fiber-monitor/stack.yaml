@@ -1,0 +1,178 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Fiber heartbeat alarm and UptimeRobot-only status resource
+Parameters:
+  Domain:
+    Type: String
+  Checkers:
+    Type: CommaDelimitedList
+Resources:
+  Publisher:
+    Type: AWS::IAM::User
+    Properties:
+      Policies:
+        - PolicyName: PublishFiberMetric
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: HomeNetwork/Fiber
+                    aws:RequestedRegion: !Ref AWS::Region
+  Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${AWS::StackName}-FiberHeartbeatMissing'
+      AlarmDescription: Three empty one-minute periods. Check fiber, Beelink and the publisher.
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      TreatMissingData: breaching
+      Metrics:
+        - Id: beat
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: HomeNetwork/Fiber
+              MetricName: FiberHeartbeat
+            Period: 60
+            Stat: Sum
+        - Id: availability
+          Expression: FILL(beat, 0)
+          ReturnData: true
+  Reader:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ReadFiberAlarm
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cloudwatch:DescribeAlarms
+                Resource: !GetAtt Alarm.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-status'
+      RetentionInDays: 14
+  Status:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-status'
+      Role: !GetAtt Reader.Arn
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 8
+      Environment:
+        Variables:
+          DOMAIN: !Ref Domain
+          ALARM: !Ref Alarm
+      Code:
+        ZipFile: |
+          import os, json, boto3
+          cw = boto3.client("cloudwatch")
+          def handler(event, context):
+              if event.get("requestContext", {}).get("domainName") != os.environ["DOMAIN"]:
+                  return {"statusCode": 403, "body": ""}
+              alarms = cw.describe_alarms(AlarmNames=[os.environ["ALARM"]])["MetricAlarms"]
+              state = alarms[0]["StateValue"] if alarms else "UNKNOWN"
+              return {"statusCode": 200 if state == "OK" else 503,
+                      "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
+                      "body": json.dumps({"status": state})}
+  Api:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      DisableExecuteApiEndpoint: true
+      Name: Primary fiber health
+      EndpointConfiguration:
+        Types: [REGIONAL]
+      Policy:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action: execute-api:Invoke
+            Resource: ['execute-api:/live/GET/status', 'execute-api:/live/HEAD/status']
+            Condition:
+              IpAddress:
+                aws:SourceIp: !Ref Checkers
+  Path:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref Api
+      ParentId: !GetAtt Api.RootResourceId
+      PathPart: status
+  Invoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      FunctionName: !Ref Status
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/live/*/status'
+  GET:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref Path
+      HttpMethod: GET
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Status.Arn}/invocations'
+  HEAD:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref Path
+      HttpMethod: HEAD
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Status.Arn}/invocations'
+  Release:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: [GET, HEAD, Invoke]
+    Properties:
+      RestApiId: !Ref Api
+  Live:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref Api
+      DeploymentId: !Ref Release
+      StageName: live
+      MethodSettings:
+        - ResourcePath: '/*'
+          HttpMethod: '*'
+          ThrottlingRateLimit: 0.05
+          ThrottlingBurstLimit: 5
+  Mapping:
+    Type: AWS::ApiGateway::BasePathMapping
+    Properties:
+      DomainName: !Ref Domain
+      BasePath: fiber
+      RestApiId: !Ref Api
+      Stage: !Ref Live
+Outputs:
+  Publisher:
+    Value: !Ref Publisher
+  Alarm:
+    Value: !Ref Alarm
+  StatusFunction:
+    Value: !Ref Status
+  MonitorUrl:
+    Value: !Sub 'https://${Domain}/fiber/status'

@@ -1,0 +1,4 @@
+.publisher.json
+.key.tmp
+.lock
+__pycache__/
