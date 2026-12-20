@@ -54,7 +54,7 @@ services:
   homeassistant:
     container_name: hass-homeassistant
     restart: always
-    image: homeassistant/home-assistant:2026.12.2
+    image: homeassistant/home-assistant:2026.12.3
     depends_on:
       - "mariadb"
       - "mosquitto"
