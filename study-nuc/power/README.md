@@ -1,6 +1,8 @@
 # Study NUC automatic power
 
-The [Home Assistant package](https://github.com/ohadbenita/homeassistant/pull/164) controls the camera host. Both helpers start off on first install. The power flow never operates the printer switch. Keep the Ethernet cable connected. Wi-Fi carries the camera traffic at 192.168.1.77 and the Intel I226-V receives wired wake packets at MAC 48:21:0b:58:91:f9. Its DHCP address may change.
+The [Home Assistant package](https://github.com/ohadbenita/homeassistant/pull/164) controls the camera host. Both helpers start off on first install. The power flow never operates the printer switch. Keep the Ethernet cable connected. The Intel I226-V at MAC 48:21:0b:58:91:f9 carries camera traffic and receives wired wake packets. UniFi reserves 192.168.1.77 for Ethernet on Study USW Flex port 3. Debian also pins 192.168.1.77/24 on Wired connection 1 with gateway and DNS 192.168.1.1 and metric 100. If moving the host, update both the reservation and the NetworkManager profile.
+
+Wi-Fi stays connected via DHCP with metric 600 for backup SSH. Look up client b0:dc:ef:9d:8b:86 in UniFi for its latest address. It was 192.168.1.254 during commissioning. To verify the same SSH host key use `ssh -o HostKeyAlias=192.168.1.77 ohadbenita@192.168.1.254` with the current lease. The camera endpoint stays bound to the wired address. Losing Ethernet prevents wake from shutdown and the local guard refuses shutdown without wired carrier.
 
 ## Normal operation
 
