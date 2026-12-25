@@ -20,6 +20,26 @@ ACTIVE = DATA / "active.json"
 PRINTER = os.environ.get("MOONRAKER", "http://172.16.1.129:7125")
 FRAME = "http://go2rtc:1984/api/frame.mp4?src=nebula"
 RATE = 24
+LIMIT = int(os.getenv("RECORDING_LIMIT_BYTES", "25000000000"))
+HEADROOM = 16 * 1024**2  # MP4 headers, filesystem rounding, status and score writes
+
+
+def storage_used():
+    total = 0
+    for path in DATA.rglob("*"):
+        stat = path.lstat()
+        total += max(stat.st_size, stat.st_blocks * 512)
+    return total
+
+
+def can_capture(used, frames, incoming):
+    # The old preview remains until replacement. The new preview and the
+    # final movie must both fit alongside all the individual source frames.
+    sizes = [frame.stat().st_size for frame in frames] + [incoming]
+    needed = incoming + sum(sizes) + sum(sizes[-240:]) + HEADROOM
+    return (used + needed <= LIMIT
+            and shutil.disk_usage(DATA).free >= needed + 10 * 1024**3)
+
 
 
 def atomic(path, data):
@@ -49,6 +69,8 @@ def score(model, image):
 def render(frames, destination):
     """Remux independent camera keyframes at a constant playback rate."""
     temp = DATA / (destination.stem + ".tmp.mp4")
+    if storage_used() + sum(p.stat().st_size for p in frames) + HEADROOM > LIMIT:
+        raise OSError("Recording budget exceeded. Archive completed clips before retrying.")
     with av.open(str(temp), "w", options={"movflags": "+faststart"}) as video:
         for index, path in enumerate(frames):
             with av.open(str(path)) as source:
@@ -94,6 +116,8 @@ def tick(model):
 
     report = {"updated": datetime.now(timezone.utc).isoformat(), "state": state,
               "failure_score": None, "review": False}
+    used = storage_used()
+    report.update(storage_bytes=used, limit_bytes=LIMIT, recording_paused=False)
     if state == "printing":
         if not job:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -101,26 +125,32 @@ def tick(model):
                    "filename": filename, "streak": 0, "elapsed": elapsed}
             save(ACTIVE, job)
         folder = DATA / job["id"]
-        folder.mkdir(exist_ok=True)
-        if shutil.disk_usage(DATA).free < 10 * 1024**3:
-            raise OSError("Less than 10 GiB free, archive timelapses")
         data = get(FRAME)
         with av.open(io.BytesIO(data)) as source:
             image = next(source.decode(video=0)).to_image()
         now = time.time()
-        atomic(folder / f"{time.time_ns()}.mp4", data)
         frames = sorted(folder.glob("*.mp4"))
-        if len(frames) == 1 or now - job.get("preview", 0) >= 60:
-            render(frames[-240:], PUBLIC / "preview.mp4")
-            job["preview"] = now
+        recording = can_capture(used, frames, len(data))
+        if recording:
+            folder.mkdir(exist_ok=True)
+            path = folder / f"{time.time_ns()}.mp4"
+            atomic(path, data)
+            frames.append(path)
+            if len(frames) == 1 or now - job.get("preview", 0) >= 60:
+                render(frames[-240:], PUBLIC / "preview.mp4")
+                job["preview"] = now
+        elif not job.get("recording_paused"):
+            print("Recording paused for storage. Archive finished clips to resume.")
+        job["recording_paused"] = report["recording_paused"] = not recording
         value = score(model, image)
         previous = job["streak"] if now - job.get("sample", 0) < 25 else 0
         job.update(elapsed=elapsed, sample=now, streak=previous + 1 if value >= 0.9 else 0)
         save(ACTIVE, job)
         report.update(failure_score=value, review=job["streak"] >= 3,
                       frames=len(frames), clip=job["id"])
-        with (folder / "scores.jsonl").open("a") as history:
-            print(json.dumps(report), file=history)
+        if recording:
+            with (folder / "scores.jsonl").open("a") as history:
+                print(json.dumps(report), file=history)
         if report["review"] or len(frames) % 30 == 1:
             print(report)
     save(PUBLIC / "status.json", report)

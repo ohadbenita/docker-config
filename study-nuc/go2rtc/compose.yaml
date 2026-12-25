@@ -60,6 +60,7 @@ services:
     depends_on: [go2rtc]
     user: "1000:1000"
     environment:
+      RECORDING_LIMIT_BYTES: "25000000000"
       MOONRAKER: http://172.16.1.129:7125
       OPENVINO_TELEMETRY_OPTOUT: "1"
     volumes:

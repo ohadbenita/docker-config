@@ -30,6 +30,14 @@ class TestObserver(unittest.TestCase):
                 result = json.loads(report.read_text())
                 self.assertTrue(0 <= result["failure_score"] <= 1)
                 job = result["clip"]
+                # Simulate a nearly full archive without writing gigabytes.
+                with patch.object(app, "LIMIT", app.storage_used() + app.HEADROOM + len(frame)):
+                    app.tick(model)
+                    blocked = json.loads(report.read_text())
+                    self.assertTrue(blocked["recording_paused"])
+                    self.assertEqual(blocked["frames"], 1)
+                    self.assertIsNotNone(blocked["failure_score"])
+                    self.assertFalse(app.can_capture(app.storage_used(), [], len(frame)))
                 status["state"] = "paused"
                 app.tick(model)
                 self.assertEqual(len(list((root / job).glob("*.mp4"))), 1)
@@ -38,6 +46,7 @@ class TestObserver(unittest.TestCase):
                     for _ in range(3):
                         app.tick(model)
                 self.assertTrue(json.loads(report.read_text())["review"])
+                self.assertFalse(json.loads(report.read_text())["recording_paused"])
                 status["state"] = "complete"
                 with patch.object(app, "render", side_effect=OSError("test")):
                     with self.assertRaises(OSError):
