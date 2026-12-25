@@ -1,10 +1,10 @@
 # Study NUC · Creality Nebula
 
-[Watch the printer](http://192.168.1.77:1984/) from the trusted LAN. The viewer opens a live WebRTC session. The NUC keeps the camera warm even when nobody is watching. It saves no recordings.
+[Open the print monitor](http://192.168.1.77:1984/print.html) or [watch the camera alone](http://192.168.1.77:1984/) from the trusted LAN. The viewer opens a live WebRTC session. The NUC keeps the camera warm even when nobody is watching. Only the observer saves images, while Moonraker reports printing.
 
 The camera supplies H.264 Main at 1920×1080, 30 fps. go2rtc reads one V4L2 source and forwards it to all viewers without transcoding. The nginx viewer exposes the player assets, a fixed WebSocket source and a fresh keyframe check. The WebRTC media flows directly to go2rtc on UDP or TCP 8555. The management API and RTSP are unpublished.
 
-Anyone on 192.168.1.0/24 can watch without a password. Keep the viewer and media ports off the public Internet. The HTTP viewer and health response are unencrypted. The health response contains a camera image.
+Anyone on 192.168.1.0/24 can watch without a password. Keep the viewer and media ports off the public Internet. The HTTP viewer, timelapses and health response are unencrypted. The health response contains a camera image.
 
 ## Operate
 
@@ -19,26 +19,26 @@ docker compose stats --no-stream
 | Task | Command |
 |---|---|
 | Stop capture until explicitly started | `docker compose stop` |
-| Start and verify both services | `docker compose up -d --wait --wait-timeout 90` |
+| Start and verify all services | `docker compose up -d --wait --wait-timeout 90` |
 | Reopen the USB camera after reconnecting it | `docker compose up -d --force-recreate --wait --wait-timeout 90` |
 | Inspect recent health failures | `docker inspect --format '{{json .State.Health}}' "$(docker compose ps -q go2rtc)"` |
 | Remove this stack and its network | `docker compose down` |
 
-Docker starts at boot. Both services use unless-stopped and rotate local logs. Every 30 seconds go2rtc checks for at least 1 KiB from a fresh MP4 keyframe and the viewer checks the proxied response. Three consecutive failures mark the service unhealthy. Docker restarts exited services. A health failure alone does not trigger a restart.
+Docker starts at boot. All services use unless-stopped and rotate local logs. Every 30 seconds go2rtc checks for at least 1 KiB from a fresh MP4 keyframe and the viewer checks the proxied response. Three consecutive failures mark the service unhealthy. Docker restarts exited services. A health failure alone does not trigger a restart.
 
-For Uptime Kuma on Beelink use an HTTP GET monitor for `http://192.168.1.77:1984/health.mp4` with status 200, a 10 s timeout, 60 s interval and two retries. Use GET because the check needs the media response. This stack does not configure notifications. Run this check from another LAN machine.
+[Beelink Uptime Kuma monitor 57](http://192.168.1.167:3001/dashboard/57) checks `http://192.168.1.77:1984/health.mp4` with status 200, a 10 s timeout, 60 s interval and two retries. Use GET because the check needs the media response. The existing Telegram - Infra Alerts channel is enabled in Kuma. This monitor covers camera availability only. Run this check from another LAN machine.
 
 ```sh
 curl -fsS --max-time 10 -o /dev/null -w '%{http_code} %{size_download}\n' http://192.168.1.77:1984/health.mp4
 ```
 
-If the check fails, inspect both services and `ls -l /dev/v4l/by-id/`. Close other programs using the camera. Reconnect USB and recreate the stack if the device number changed or the NUC started without the camera. If the check passes but playback fails, check TCP/UDP 8555 and the advertised address. A keyframe check cannot detect a frozen scene or a broken browser connection.
+If the check fails, inspect the viewer and go2rtc and `ls -l /dev/v4l/by-id/`. Close other programs using the camera. Reconnect USB and recreate the stack if the device number changed or the NUC started without the camera. If the check passes but playback fails, check TCP/UDP 8555 and the advertised address. A keyframe check cannot detect a frozen scene or a broken browser connection.
 
 ## Deploy and roll back
 
-The target runs Debian 13 with docker.io, docker-compose v2, Docker enabled and an SSH account in the docker group. This membership grants root-equivalent access. Only the capture device is passed through. UID 1000 and video GID 44 match this host. Verify the USB by-id link before reusing this config. The camera reports a generic serial, so use distinct physical USB paths if adding identical cameras.
+The target runs Debian 13 with docker.io, docker-compose v2, Docker enabled and an SSH account in the docker group. This membership grants root-equivalent access. Only go2rtc receives the capture device. UID 1000 and video GID 44 match this host. Verify the USB by-id link before reusing this config. The camera reports a generic serial, so use distinct physical USB paths if adding identical cameras.
 
-Keep 192.168.1.77 stable. If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together. For the logged-in GNOME account, AC idle suspend was disabled with the first command below. The second restores the previous behavior after 900 seconds.
+UniFi reserves 192.168.1.77 for the wired client Study NUC - 3D Printer Camera. If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together. For the logged-in GNOME account, AC idle suspend was disabled with the first command below. The second restores the previous behavior after 900 seconds.
 
 ```sh
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
@@ -46,7 +46,7 @@ gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type not
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type suspend
 ```
 
-From this folder on the admin Mac, run `./deploy.sh`. It copies only the runtime files, validates Compose, pulls pinned images and recreates both services. Expect a brief viewing interruption. Check the player and health URL. To upgrade, update the image tag and digest together in Git. To roll back, run the same script from a checkout of the previous working revision. Merging alone does not deploy.
+From this folder on the admin Mac, run `./deploy.sh`. It copies only the runtime files, validates Compose, pulls pinned images, builds the observer and recreates all services. Expect a brief viewing interruption. Check the player and health URL. To upgrade, update the image tag and digest together in Git. To roll back, run the same script from a checkout of the previous working revision. Merging alone does not deploy.
 
 ## Measure latency
 
@@ -68,3 +68,25 @@ Arguments select simultaneous tabs and seconds per tab. The test aligns the two 
 | After service restart, 15 s | 1.08 s | 55 ms | 76 ms | 450 |
 
 Headless Chrome reported zero dropped frames, packet loss and freezes in these short trials. Clock sync round trips were about 4–5 ms. Stopping go2rtc returned HTTP 502 through the viewer and starting it restored HTTP 200 with a fresh frame. Reboot and physical USB unplug recovery remain untested.
+
+## Print observer
+
+The observer polls Moonraker at `172.16.1.129:7125` every ten seconds using only GET requests. During printing it requests a fresh H.264 keyframe over the private Compose network, stores it locally and runs OpenVINO on the CPU. It needs no Docker socket, USB device or GPU access. Stopping the observer leaves live video running. If the printer is offline the observer can become unhealthy while the camera stays up.
+
+- [Live status](http://192.168.1.77:1984/clips/status.json) includes the last observation in UTC. Treat readings older than 45 seconds as stale. For errors use `docker compose logs --tail 50 observer`.
+- [Recent preview](http://192.168.1.77:1984/clips/preview.mp4) refreshes roughly once a minute during printing and holds up to 240 frames. [The archive](http://192.168.1.77:1984/clips/) contains completed MP4s named by UTC start time. A late start adds a partial suffix. The first print includes initial samples captured at a faster cadence during deployment.
+- Playback is 24 fps, about 15 seconds per print hour. The observer pauses capture during a pause and resumes the active job after restart. Completion, cancellation, error, standby, a different file or a reset print timer closes the clip. Loss of network alone does not finalize it.
+- The host directory `~/stacks/go2rtc/data` holds the active job, scratch frames, per-job scores and public files. Keep it out of Git. Finalization remuxes the frames without video transcoding, checks frame count and atomically publishes the MP4 before removing scratch frames. Finished videos and scores have no automatic expiry. Check `du -sh data; df -h data` and archive them before the 10 GiB free-space cutoff. Keep room for a second copy of the active recording during finalization.
+- To retire the observer while preserving recordings, use `docker compose stop observer`. Reverting to the original camera-only revision also requires removing the orphan observer with `docker compose up -d --remove-orphans` in this project.
+
+### Advisory detection
+
+The image downloads [MobileViT-XXS](https://huggingface.co/Masamsa/3d-print-failure-mobilevit-xxs) at build time, verifies SHA-256 and runs inference locally. The model card reverses the labels in one table. The config, inference example and [test dataset](https://huggingface.co/datasets/Masamsa/3d-print-failure-detection) agree that index 1 represents failure. The observer uses a centered 256-pixel square crop, BGR channels and 0–1 scaling. Keep the printed object near the center. Edges can fall outside the crop.
+
+On the 272 published test images, scores of at least 0.90 flagged 44 of 87 failures and 0 of 185 normal images. At 0.50 the counts were 84 and 14. These are single-image checks on the model author's data. Local accuracy and the three-sample rule need labeled prints from this camera. A score of at least 0.90 for three successive checks shows a review warning on the dashboard and in logs. There is no automatic pause, cancellation or AI message delivery.
+
+Run the lifecycle test from the deployed directory on the NUC. It uses a live keyframe, isolated temporary storage and simulated printer responses, including a failed render followed by a retry.
+
+```sh
+docker compose run --rm --no-deps -T -v "$PWD/observer/test_observer.py:/app/test_observer.py:ro" observer python test_observer.py
+```

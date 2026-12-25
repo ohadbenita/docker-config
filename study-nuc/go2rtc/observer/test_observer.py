@@ -1,0 +1,55 @@
+"""Exercise the print lifecycle in a temporary directory with a real keyframe."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import av
+import observer as app
+
+
+class TestObserver(unittest.TestCase):
+    def test_lifecycle(self):
+        frame = app.get(app.FRAME)
+        status = dict(state="printing", filename="example", print_duration=120)
+        model = app.ov.Core().compile_model("/app/model.onnx", "CPU")
+
+        def get(url):
+            if url == app.FRAME:
+                return frame
+            return json.dumps({"result": {"status": {"print_stats": status}}})
+
+        with tempfile.TemporaryDirectory(dir=app.DATA) as d:
+            root = Path(d)
+            public = root / "public"
+            public.mkdir()
+            report = public / "status.json"
+            with patch.multiple(app, DATA=root, PUBLIC=public, ACTIVE=root / "active.json", get=get):
+                app.tick(model)
+                result = json.loads(report.read_text())
+                self.assertTrue(0 <= result["failure_score"] <= 1)
+                job = result["clip"]
+                status["state"] = "paused"
+                app.tick(model)
+                self.assertEqual(len(list((root / job).glob("*.mp4"))), 1)
+                status["state"] = "printing"
+                with patch.object(app, "score", return_value=0.95):
+                    for _ in range(3):
+                        app.tick(model)
+                self.assertTrue(json.loads(report.read_text())["review"])
+                status["state"] = "complete"
+                with patch.object(app, "render", side_effect=OSError("test")):
+                    with self.assertRaises(OSError):
+                        app.tick(model)
+                self.assertTrue(app.ACTIVE.exists())
+                app.tick(model)
+                self.assertFalse(app.ACTIVE.exists())
+                self.assertFalse((public / "preview.mp4").exists())
+                with av.open(str(public / (job + ".mp4"))) as clip:
+                    self.assertEqual(clip.streams.video[0].average_rate, 24)
+                    self.assertEqual(sum(1 for _ in clip.decode(video=0)), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
