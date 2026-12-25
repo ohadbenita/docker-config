@@ -1,0 +1,140 @@
+"""Read Moonraker and go2rtc. Keep all inference and recording on the NUC."""
+import io
+import json
+import os
+import shutil
+import time
+import urllib.request
+from datetime import datetime, timezone
+from fractions import Fraction
+from pathlib import Path
+
+import av
+import numpy as np
+import openvino as ov
+from PIL import Image, ImageOps
+
+DATA = Path("/data")
+PUBLIC = DATA / "public"
+ACTIVE = DATA / "active.json"
+PRINTER = os.environ.get("MOONRAKER", "http://172.16.1.129:7125")
+FRAME = "http://go2rtc:1984/api/frame.mp4?src=nebula"
+RATE = 24
+
+
+def atomic(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+
+
+def save(path, obj):
+    atomic(path, json.dumps(obj, indent=2).encode())
+
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=8) as response:
+        return response.read()
+
+
+def score(model, image):
+    # MobileViT model config and test split both use class 1 for failure.
+    crop = ImageOps.fit(image.convert("RGB"), (256, 256), method=Image.Resampling.BILINEAR)
+    bgr = np.asarray(crop, dtype=np.float32)[:, :, ::-1]
+    tensor = np.ascontiguousarray(bgr.transpose(2, 0, 1)[None] / 255)
+    normal, failure = model([tensor])[0][0]
+    return round(float(1 / (1 + np.exp(normal - failure))), 4)
+
+
+def render(frames, destination):
+    """Remux independent camera keyframes at a constant playback rate."""
+    temp = DATA / (destination.stem + ".tmp.mp4")
+    with av.open(str(temp), "w", options={"movflags": "+faststart"}) as video:
+        for index, path in enumerate(frames):
+            with av.open(str(path)) as source:
+                if index == 0:
+                    stream = video.add_stream_from_template(source.streams.video[0])
+                packet = next(source.demux(video=0))
+                if not packet.is_keyframe or not packet.size:
+                    raise ValueError(f"Missing keyframe in {path.name}")
+                packet.stream = stream
+                packet.pts = packet.dts = index
+                packet.duration = 1
+                packet.time_base = Fraction(1, RATE)
+                video.mux(packet)
+    with av.open(str(temp)) as result:
+        if result.streams.video[0].frames != len(frames):
+            raise ValueError("Incomplete timelapse")
+    temp.replace(destination)
+
+
+def finish(job):
+    folder = DATA / job["id"]
+    frames = sorted(folder.glob("*.mp4"))
+    if frames:
+        render(frames, PUBLIC / (job["id"] + ".mp4"))
+        print("Finalized", job["id"], len(frames))
+    ACTIVE.unlink()
+    (PUBLIC / "preview.mp4").unlink(missing_ok=True)
+    # Only discard scratch frames after successfully publishing the complete MP4.
+    for frame in frames:
+        frame.unlink()
+
+
+def tick(model):
+    status = json.loads(get(PRINTER + "/printer/objects/query?print_stats"))["result"]["status"]["print_stats"]
+    state, filename = status["state"], status["filename"]
+    elapsed = status["print_duration"]
+    job = json.loads(ACTIVE.read_text()) if ACTIVE.exists() else None
+    if job and (state in {"complete", "cancelled", "error", "standby"}
+                or (state in {"printing", "paused"} and
+                    (filename != job["filename"] or elapsed + 2 < job["elapsed"]))):
+        finish(job)
+        job = None
+
+    report = {"updated": datetime.now(timezone.utc).isoformat(), "state": state,
+              "failure_score": None, "review": False}
+    if state == "printing":
+        if not job:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            job = {"id": stamp + ("-partial" if elapsed > 30 else ""),
+                   "filename": filename, "streak": 0, "elapsed": elapsed}
+            save(ACTIVE, job)
+        folder = DATA / job["id"]
+        folder.mkdir(exist_ok=True)
+        if shutil.disk_usage(DATA).free < 10 * 1024**3:
+            raise OSError("Less than 10 GiB free, archive timelapses")
+        data = get(FRAME)
+        with av.open(io.BytesIO(data)) as source:
+            image = next(source.decode(video=0)).to_image()
+        now = time.time()
+        atomic(folder / f"{time.time_ns()}.mp4", data)
+        frames = sorted(folder.glob("*.mp4"))
+        if len(frames) == 1 or now - job.get("preview", 0) >= 60:
+            render(frames[-240:], PUBLIC / "preview.mp4")
+            job["preview"] = now
+        value = score(model, image)
+        previous = job["streak"] if now - job.get("sample", 0) < 25 else 0
+        job.update(elapsed=elapsed, sample=now, streak=previous + 1 if value >= 0.9 else 0)
+        save(ACTIVE, job)
+        report.update(failure_score=value, review=job["streak"] >= 3,
+                      frames=len(frames), clip=job["id"])
+        with (folder / "scores.jsonl").open("a") as history:
+            print(json.dumps(report), file=history)
+        if report["review"] or len(frames) % 30 == 1:
+            print(report)
+    save(PUBLIC / "status.json", report)
+
+
+if __name__ == "__main__":
+    PUBLIC.mkdir(exist_ok=True)
+    model = ov.Core().compile_model("/app/model.onnx", "CPU", {"INFERENCE_NUM_THREADS": 2})
+    print("Ready", ov.__version__, model.get_property("EXECUTION_DEVICES"))
+    while True:
+        start = time.monotonic()
+        try:
+            tick(model)
+        except Exception as exc:
+            print("Observer error", repr(exc))
+            (PUBLIC / "status.json").unlink(missing_ok=True)
+        time.sleep(max(1, 10 - (time.monotonic() - start)))
