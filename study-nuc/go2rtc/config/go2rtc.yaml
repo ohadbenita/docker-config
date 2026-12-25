@@ -1,5 +1,5 @@
 app:
-  modules: [api, ws, v4l2, webrtc, mp4]
+  modules: [api, ws, rtsp, v4l2, webrtc, mp4]
 api:
   allow_paths: ["/", "/api/ws", "/api/frame.mp4"]
 webrtc:
