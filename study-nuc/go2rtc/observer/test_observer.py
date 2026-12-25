@@ -47,6 +47,11 @@ class TestObserver(unittest.TestCase):
                         app.tick(model)
                 self.assertTrue(json.loads(report.read_text())["review"])
                 self.assertFalse(json.loads(report.read_text())["recording_paused"])
+                self.assertTrue(json.loads(report.read_text())["review_clip"])
+                alert = public / ("review-" + job + ".mp4")
+                with av.open(str(alert)) as video:
+                    self.assertEqual(video.streams.video[0].average_rate, 8)
+                    self.assertEqual(sum(1 for _ in video.decode(video=0)), 5)
                 status["state"] = "complete"
                 with patch.object(app, "render", side_effect=OSError("test")):
                     with self.assertRaises(OSError):
@@ -54,6 +59,8 @@ class TestObserver(unittest.TestCase):
                 self.assertTrue(app.ACTIVE.exists())
                 app.tick(model)
                 self.assertFalse(app.ACTIVE.exists())
+                self.assertFalse(alert.exists())
+                self.assertFalse(app.RECENT)
                 self.assertFalse((public / "preview.mp4").exists())
                 with av.open(str(public / (job + ".mp4"))) as clip:
                     self.assertEqual(clip.streams.video[0].average_rate, 24)
