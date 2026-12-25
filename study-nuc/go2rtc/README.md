@@ -2,7 +2,7 @@
 
 [Open the print monitor](http://192.168.1.77:1984/print.html) or [watch the camera alone](http://192.168.1.77:1984/) from the trusted LAN. The viewer opens a live WebRTC session. The NUC keeps the camera warm even when nobody is watching. Only the observer saves images, while Moonraker reports printing.
 
-The camera supplies H.264 Main at 1920×1080, 30 fps. go2rtc reads one V4L2 source and forwards it to all viewers without transcoding. The nginx viewer exposes the player assets, a fixed WebSocket source and a fresh keyframe check. The WebRTC media flows directly to go2rtc on UDP or TCP 8555. The management API and RTSP are unpublished.
+The camera supplies H.264 Main at 1920×1080, 30 fps. go2rtc reads one V4L2 source and forwards it to all viewers without transcoding. The nginx viewer exposes the player assets, a fixed WebSocket source and a fresh keyframe check. The WebRTC media flows directly to go2rtc on UDP or TCP 8555. The management API is unpublished. The proxy permits only the Home Assistant host at 172.16.0.9 to open RTSP on TCP 8554. That host can also read the status JSON.
 
 Anyone on 192.168.1.0/24 can watch without a password. Keep the viewer and media ports off the public Internet. The HTTP viewer, timelapses and health response are unencrypted. The health response contains a camera image.
 
@@ -46,7 +46,7 @@ gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type not
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type suspend
 ```
 
-From this folder on the admin Mac, run `./deploy.sh`. It copies only the runtime files, validates Compose, pulls pinned images, builds the observer and recreates all services. Expect a brief viewing interruption. Check the player and health URL. To upgrade, update the image tag and digest together in Git. To roll back, run the same script from a checkout of the previous working revision. Merging alone does not deploy.
+From this folder on the admin Mac, run `./deploy.sh`. It copies the stack files, validates Compose, pulls pinned images, builds the observer and recreates all services. Expect a brief viewing interruption. Check the player and health URL. To upgrade, update the image tag and digest together in Git. To roll back, run the same script from a checkout of the previous working revision. Merging alone does not deploy.
 
 ## Measure latency
 
@@ -90,3 +90,9 @@ Run the lifecycle test from the deployed directory on the NUC. It uses a live ke
 ```sh
 docker compose run --rm --no-deps -T -v "$PWD/observer/test_observer.py:/app/test_observer.py:ro" observer python test_observer.py
 ```
+
+## Home Assistant
+
+[3D printing](https://hass.benita.click/lovelace/3d-printing) uses the Generic Camera entity `camera.study_room_study_nuc_creality_nebula` with `rtsp://192.168.1.77:8554/nebula` over TCP. nginx.conf restricts RTSP to the Synology host. viewer.conf separately allows it to read /clips/status.json. Keep both allowlists in sync if the host address changes. The [Home Assistant package](https://github.com/ohadbenita/homeassistant/blob/master/packages/3d_printing.yaml) supplies the score as a percentage, review flag, observation timestamp and frame count. The dashboard and archive links require LAN access. The Home Assistant camera uses HA's own authenticated connection.
+
+After adding the observer, two simultaneous Chrome tabs decoded 454 frames each over 15 seconds with median delay around 64 ms and p95 of 81 and 96 ms. Neither reported freezes, drops or lost packets. These figures are for direct WebRTC. HA can use a different playback path.
