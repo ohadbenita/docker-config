@@ -5,21 +5,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 OFF = Path("/state/expected-off")
-CAMERAS = ("http://192.168.1.77:1984/health.mp4",)
+CAMERAS = ("http://192.168.1.77:1984/health.mp4", "http://192.168.1.77:1984/c920.mp4")
 
 
 def health():
-    try:
-        for camera in CAMERAS:
+    for index, camera in enumerate(CAMERAS):
+        try:
             with urllib.request.urlopen(camera, timeout=7) as response:
                 if response.status != 200 or len(response.read(1024)) < 1024:
                     return 503, "bad frame"
-    except OSError:
-        if OFF.exists():
-            return 200, "expected offline"
-        return 503, "camera unreachable"
-    if OFF.exists() and time.time() - OFF.stat().st_mtime > 90:
-        OFF.unlink(missing_ok=True)
+        except OSError:
+            if index == 0 and OFF.exists():
+                return 200, "expected offline"
+            return 503, f"camera {index + 1} unreachable"
+        if OFF.exists() and time.time() - OFF.stat().st_mtime > 90:
+            OFF.unlink(missing_ok=True)
     return 200, "camera online"
 
 

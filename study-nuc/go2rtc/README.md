@@ -1,8 +1,10 @@
-# Study NUC · Creality Nebula
+# Study NUC · Creality Nebula and Logitech C920
 
 [Open the print monitor](http://192.168.1.77:1984/print.html) or [watch the camera alone](http://192.168.1.77:1984/) from the trusted LAN. The viewer opens a live WebRTC session. The NUC keeps the camera warm even when nobody is watching. Only the observer saves images, while Moonraker reports printing.
 
-The camera supplies H.264 Main at 1920×1080, 30 fps. go2rtc reads one V4L2 source and forwards it to all viewers without transcoding. The nginx viewer exposes the player assets, a fixed WebSocket source and a fresh keyframe check. The WebRTC media flows directly to go2rtc on UDP or TCP 8555. The management API is unpublished. The proxy permits only the Home Assistant host at 172.16.0.9 to open RTSP on TCP 8554. That host can also read the status JSON.
+The Nebula supplies H.264 Main at 1920×1080, 30 fps. go2rtc reads one V4L2 source and forwards it to all viewers without transcoding. The nginx viewer exposes the player assets, two allowlisted WebSocket sources and a fresh keyframe check. The WebRTC media flows directly to go2rtc on UDP or TCP 8555. The management API is unpublished. The proxy permits only the Home Assistant host at 172.16.0.9 to open RTSP on TCP 8554. That host can also read the status JSON.
+
+[Opposite view](http://192.168.1.77:1984/stream.html?src=c920&mode=webrtc) uses a separate go2rtc instance with FFmpeg. The C920 supplies MJPEG, encoded once at 1080p15 in low-latency H.264. No microphone is passed through. UDP and TCP 8556 carry its WebRTC media. The frame probe is /c920.mp4. HA RTSP, Telegram, OpenVINO and the archived timelapse still use the Nebula.
 
 Anyone on 192.168.1.0/24 can watch without a password. Keep the viewer and media ports off the public Internet. The HTTP viewer, timelapses and health response are unencrypted. The health response contains a camera image.
 
@@ -20,7 +22,7 @@ docker compose stats --no-stream
 |---|---|
 | Stop capture until explicitly started | `docker compose stop` |
 | Start and verify all services | `docker compose up -d --wait --wait-timeout 90` |
-| Reopen the USB camera after reconnecting it | `docker compose up -d --force-recreate --wait --wait-timeout 90` |
+| Reopen the USB camera after reconnecting it | `docker compose up -d --no-deps --force-recreate go2rtc # or c920` |
 | Inspect recent health failures | `docker inspect --format '{{json .State.Health}}' "$(docker compose ps -q go2rtc)"` |
 | Remove this stack and its network | `docker compose down` |
 
@@ -105,3 +107,11 @@ While printing, the observer keeps the latest 60 sampled keyframes (up to 6 MB) 
 The observer has no bot credentials or printer command endpoints. The [HA configuration](https://github.com/ohadbenita/homeassistant/tree/master/packages) owns Telegram delivery, sender checks and printer actions.
 
 The [experimental wall-height watcher](../layer-watch/) runs separately and reads existing frames. It has no control or alert path.
+
+## USB recovery
+
+On the NUC, install the following line once with the stack owner's crontab. Remove the line before uninstalling. This checks for a changed device number on running containers each minute and recreates only the affected producer. It skips unplugged devices and intentionally stopped services. If the number is unchanged and the camera remains unhealthy, use the manual command above. A service missing at cold boot may need manual startup after reconnecting USB.
+
+```cron
+* * * * * /bin/sh "$HOME/stacks/go2rtc/recover-usb.sh"
+```
