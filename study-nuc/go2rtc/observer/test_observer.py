@@ -10,6 +10,39 @@ import observer as app
 
 
 class TestObserver(unittest.TestCase):
+    def test_finish_at_budget_with_review(self):
+        frame = app.get(app.FRAME)
+        status = dict(state="printing", filename="budget", print_duration=10)
+
+        def get(url):
+            if url == app.FRAME:
+                return frame
+            return json.dumps({"result": {"status": {"print_stats": status}}})
+
+        with tempfile.TemporaryDirectory(dir=app.DATA) as d:
+            root = Path(d)
+            public = root / "public"
+            public.mkdir()
+            with patch.multiple(app, DATA=root, PUBLIC=public, ACTIVE=root / "active.json",
+                                get=get, ALERT_BYTES=3 * len(frame)), \
+                    patch.object(app, "score", return_value=0.96) as inference:
+                # Exactly one frame, preview, final movie and full review window.
+                limit = app.storage_used() + app.HEADROOM + app.ALERT_BYTES + 3 * len(frame)
+                with patch.object(app, "LIMIT", limit):
+                    for _ in range(4):
+                        app.tick(None)
+                    report = json.loads((public / "status.json").read_text())
+                    self.assertEqual(report["frames"], 1)
+                    self.assertTrue(report["recording_paused"])
+                    self.assertTrue(report["review_clip"])
+                    self.assertEqual(inference.call_count, 4)
+                    self.assertLess(app.storage_used(), limit)
+                    status["state"] = "complete"
+                    app.tick(None)
+                    self.assertFalse(app.ACTIVE.exists())
+                    with av.open(str(public / (report["clip"] + ".mp4"))) as clip:
+                        self.assertEqual(sum(1 for _ in clip.decode(video=0)), 1)
+
     def test_lifecycle(self):
         frame = app.get(app.FRAME)
         status = dict(state="printing", filename="example", print_duration=120)
