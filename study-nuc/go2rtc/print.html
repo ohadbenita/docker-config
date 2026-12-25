@@ -18,6 +18,7 @@ section{padding:18px 0;border-bottom:1px solid #395052}small,p{color:#b6c4c7}out
 <div><small>Timelapse frames</small><output id="frames">—</output></div>
 <div><small>Last check</small><output id="updated">—</output></div>
 </section>
+<p id="storage"></p>
 <p id="review" role="alert"></p>
 <nav><a id="preview" hidden href="/clips/preview.mp4">Play recent frames</a><a href="/clips/">Timelapse archive</a></nav>
 <p>Local estimates only. The model can miss failures and never pauses the printer.</p>
@@ -35,6 +36,9 @@ async function update(){
   field('frames').textContent=data.frames ?? '—';
   field('updated').textContent=data.updated ? new Date(data.updated).toLocaleTimeString() : '—';
   field('review').textContent=data.review ? 'Check the print. Three consecutive frames scored at least 0.90.' : '';
+  field('storage').textContent=data.limit_bytes ?
+    `Storage · ${(data.storage_bytes/1e9).toFixed(2)} / ${data.limit_bytes/1e9} GB` +
+    (data.recording_paused ? ' · Recording paused. Archive completed clips to resume.' : '') : '';
   field('preview').hidden=!data.frames;
   setTimeout(update,10000);
 }
