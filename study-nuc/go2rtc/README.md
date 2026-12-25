@@ -38,7 +38,7 @@ If the check fails, inspect the viewer and go2rtc and `ls -l /dev/v4l/by-id/`. C
 
 The target runs Debian 13 with docker.io, docker-compose v2, Docker enabled and an SSH account in the docker group. This membership grants root-equivalent access. Only go2rtc receives the capture device. UID 1000 and video GID 44 match this host. Verify the USB by-id link before reusing this config. The camera reports a generic serial, so use distinct physical USB paths if adding identical cameras.
 
-The camera service uses 192.168.1.77 on Wi-Fi. Wired Ethernet is retained for Wake-on-LAN. If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together. For the logged-in GNOME account, AC idle suspend was disabled with the first command below. The second restores the previous behavior after 900 seconds.
+The camera service uses 192.168.1.77 on wired Ethernet with Wake-on-LAN. Wi-Fi provides backup SSH at a separate DHCP address. See [the power runbook](../power/README.md). If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together. For the logged-in GNOME account, AC idle suspend was disabled with the first command below. The second restores the previous behavior after 900 seconds.
 
 ```sh
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
@@ -103,3 +103,5 @@ After adding the observer, two simultaneous Chrome tabs decoded 454 frames each 
 While printing, the observer keeps the latest 60 sampled keyframes (up to 6 MB) in memory. At three consecutive high scores it publishes a job-specific 8 fps MP4 under `/clips/review-<clip>.mp4` and sets `review_clip` in status JSON. The clip covers up to ten minutes, refreshes every minute while the warning persists and is removed when the job closes. It can still be generated when archive recording is paused. Gaps of 25 seconds or more reset the rolling window. HA can fetch this exact path from the Synology host. It has no access to the full archive through this exception.
 
 The observer has no bot credentials or printer command endpoints. The [HA configuration](https://github.com/ohadbenita/homeassistant/tree/master/packages) owns Telegram delivery, sender checks and printer actions.
+
+The [experimental wall-height watcher](../layer-watch/) runs separately and reads existing frames. It has no control or alert path.
