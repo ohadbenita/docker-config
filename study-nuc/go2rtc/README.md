@@ -83,7 +83,7 @@ The observer polls Moonraker at `172.16.1.129:7125` every ten seconds using only
 
 The image downloads [MobileViT-XXS](https://huggingface.co/Masamsa/3d-print-failure-mobilevit-xxs) at build time, verifies SHA-256 and runs inference locally. The model card reverses the labels in one table. The config, inference example and [test dataset](https://huggingface.co/datasets/Masamsa/3d-print-failure-detection) agree that index 1 represents failure. The observer uses a centered 256-pixel square crop, BGR channels and 0–1 scaling. Keep the printed object near the center. Edges can fall outside the crop.
 
-On the 272 published test images, scores of at least 0.90 flagged 44 of 87 failures and 0 of 185 normal images. At 0.50 the counts were 84 and 14. These are single-image checks on the model author's data. Local accuracy and the three-sample rule need labeled prints from this camera. A score of at least 0.90 for three successive checks shows a review warning on the dashboard and in logs. There is no automatic pause, cancellation or AI message delivery.
+On the 272 published test images, scores of at least 0.90 flagged 44 of 87 failures and 0 of 185 normal images. At 0.50 the counts were 84 and 14. These are single-image checks on the model author's data. Local accuracy and the three-sample rule need labeled prints from this camera. A score of at least 0.90 for three successive checks shows a review warning on the dashboard and in logs. The AI never pauses a print or powers off the printer. HA manages Telegram notifications and user-confirmed actions separately.
 
 Run the lifecycle test from the deployed directory on the NUC. It uses a live keyframe, isolated temporary storage and simulated printer responses, including a failed render followed by a retry.
 
@@ -96,3 +96,10 @@ docker compose run --rm --no-deps -T -v "$PWD/observer/test_observer.py:/app/tes
 [3D printing](https://hass.benita.click/lovelace/3d-printing) uses the Generic Camera entity `camera.study_room_study_nuc_creality_nebula` with `rtsp://192.168.1.77:8554/nebula` over TCP. nginx.conf restricts RTSP to the Synology host. viewer.conf separately allows it to read /clips/status.json. Keep both allowlists in sync if the host address changes. The [Home Assistant package](https://github.com/ohadbenita/homeassistant/blob/master/packages/3d_printing.yaml) supplies the score as a percentage, review flag, observation timestamp and frame count. The dashboard and archive links require LAN access. The Home Assistant camera uses HA's own authenticated connection.
 
 After adding the observer, two simultaneous Chrome tabs decoded 454 frames each over 15 seconds with median delay around 64 ms and p95 of 81 and 96 ms. Neither reported freezes, drops or lost packets. These figures are for direct WebRTC. HA can use a different playback path.
+
+
+### Telegram review clip
+
+While printing, the observer keeps the latest 60 sampled keyframes (up to 6 MB) in memory. At three consecutive high scores it publishes a job-specific 8 fps MP4 under `/clips/review-<clip>.mp4` and sets `review_clip` in status JSON. The clip covers up to ten minutes, refreshes every minute while the warning persists and is removed when the job closes. It can still be generated when archive recording is paused. Gaps of 25 seconds or more reset the rolling window. HA can fetch this exact path from the Synology host. It has no access to the full archive through this exception.
+
+The observer has no bot credentials or printer command endpoints. The [HA configuration](https://github.com/ohadbenita/homeassistant/tree/master/packages) owns Telegram delivery, sender checks and printer actions.

@@ -5,6 +5,7 @@ import os
 import shutil
 import time
 import urllib.request
+from collections import deque
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
@@ -20,6 +21,8 @@ ACTIVE = DATA / "active.json"
 PRINTER = os.environ.get("MOONRAKER", "http://172.16.1.129:7125")
 FRAME = "http://go2rtc:1984/api/frame.mp4?src=nebula"
 RATE = 24
+RECENT = deque(maxlen=60)
+ALERT_BYTES = 6_000_000
 LIMIT = int(os.getenv("RECORDING_LIMIT_BYTES", "25000000000"))
 HEADROOM = 16 * 1024**2  # MP4 headers, filesystem rounding, status and score writes
 
@@ -36,7 +39,7 @@ def can_capture(used, frames, incoming):
     # The old preview remains until replacement. The new preview and the
     # final movie must both fit alongside all the individual source frames.
     sizes = [frame.stat().st_size for frame in frames] + [incoming]
-    needed = incoming + sum(sizes) + sum(sizes[-240:]) + HEADROOM
+    needed = incoming + sum(sizes) + sum(sizes[-240:]) + ALERT_BYTES + HEADROOM
     return (used + needed <= LIMIT
             and shutil.disk_usage(DATA).free >= needed + 10 * 1024**3)
 
@@ -66,14 +69,17 @@ def score(model, image):
     return round(float(1 / (1 + np.exp(normal - failure))), 4)
 
 
-def render(frames, destination):
+def render(frames, destination, rate=RATE):
     """Remux independent camera keyframes at a constant playback rate."""
     temp = DATA / (destination.stem + ".tmp.mp4")
-    if storage_used() + sum(p.stat().st_size for p in frames) + HEADROOM > LIMIT:
+    size = sum(len(p) if isinstance(p, bytes) else p.stat().st_size for p in frames)
+    reserve = 1024**2 if rate != RATE else HEADROOM
+    if storage_used() + size + reserve > LIMIT:
         raise OSError("Recording budget exceeded. Archive completed clips before retrying.")
     with av.open(str(temp), "w", options={"movflags": "+faststart"}) as video:
         for index, path in enumerate(frames):
-            with av.open(str(path)) as source:
+            source_file = io.BytesIO(path) if isinstance(path, bytes) else str(path)
+            with av.open(source_file) as source:
                 if index == 0:
                     stream = video.add_stream_from_template(source.streams.video[0])
                 packet = next(source.demux(video=0))
@@ -82,12 +88,34 @@ def render(frames, destination):
                 packet.stream = stream
                 packet.pts = packet.dts = index
                 packet.duration = 1
-                packet.time_base = Fraction(1, RATE)
+                packet.time_base = Fraction(1, rate)
                 video.mux(packet)
     with av.open(str(temp)) as result:
         if result.streams.video[0].frames != len(frames):
             raise ValueError("Incomplete timelapse")
     temp.replace(destination)
+
+
+def update_alert(job, data, now):
+    """Keep a bounded in-memory window, even if archiving is paused."""
+    if now - job.get("sample", 0) >= 25:
+        RECENT.clear()
+    RECENT.append(data)
+    while RECENT and sum(map(len, RECENT)) > ALERT_BYTES:
+        RECENT.popleft()
+    path = PUBLIC / ("review-" + job["id"] + ".mp4")
+    if job["streak"] < 3:
+        return False
+    if job["streak"] == 3 or now - job.get("alert_time", 0) >= 60 or not path.exists():
+        try:
+            if not RECENT:
+                return False
+            render(RECENT, path, rate=8)
+            job["alert_time"] = now
+        except Exception as exc:
+            print("Review clip unavailable", repr(exc))
+            return False
+    return path.exists()
 
 
 def finish(job):
@@ -96,6 +124,8 @@ def finish(job):
     if frames:
         render(frames, PUBLIC / (job["id"] + ".mp4"))
         print("Finalized", job["id"], len(frames))
+    RECENT.clear()
+    (PUBLIC / ("review-" + job["id"] + ".mp4")).unlink(missing_ok=True)
     ACTIVE.unlink()
     (PUBLIC / "preview.mp4").unlink(missing_ok=True)
     # Only discard scratch frames after successfully publishing the complete MP4.
@@ -144,7 +174,9 @@ def tick(model):
         job["recording_paused"] = report["recording_paused"] = not recording
         value = score(model, image)
         previous = job["streak"] if now - job.get("sample", 0) < 25 else 0
-        job.update(elapsed=elapsed, sample=now, streak=previous + 1 if value >= 0.9 else 0)
+        job["streak"] = previous + 1 if value >= 0.9 else 0
+        report["review_clip"] = update_alert(job, data, now)
+        job.update(elapsed=elapsed, sample=now)
         save(ACTIVE, job)
         report.update(failure_score=value, review=job["streak"] >= 3,
                       frames=len(frames), clip=job["id"])
