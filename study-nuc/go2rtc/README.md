@@ -26,7 +26,7 @@ docker compose stats --no-stream
 
 Docker starts at boot. All services use unless-stopped and rotate local logs. Every 30 seconds go2rtc checks for at least 1 KiB from a fresh MP4 keyframe and the viewer checks the proxied response. Three consecutive failures mark the service unhealthy. Docker restarts exited services. A health failure alone does not trigger a restart.
 
-[Beelink Uptime Kuma monitor 57](http://192.168.1.167:3001/dashboard/57) checks `http://192.168.1.77:1984/health.mp4` with status 200, a 10 s timeout, 60 s interval and two retries. Use GET because the check needs the media response. The existing Telegram - Infra Alerts channel is enabled in Kuma. This monitor covers camera availability only. Run this check from another LAN machine.
+[Beelink Uptime Kuma monitor 57](http://192.168.1.167:3001/dashboard/57) checks [the Beelink availability service](../power/README.md) which fetches `http://192.168.1.77:1984/health.mp4` with status 200, a 10 s timeout, 60 s interval and two retries. Use GET because the check needs the media response. The existing Telegram - Infra Alerts channel is enabled in Kuma. This monitor covers camera availability only. Run this check from another LAN machine.
 
 ```sh
 curl -fsS --max-time 10 -o /dev/null -w '%{http_code} %{size_download}\n' http://192.168.1.77:1984/health.mp4
@@ -38,7 +38,7 @@ If the check fails, inspect the viewer and go2rtc and `ls -l /dev/v4l/by-id/`. C
 
 The target runs Debian 13 with docker.io, docker-compose v2, Docker enabled and an SSH account in the docker group. This membership grants root-equivalent access. Only go2rtc receives the capture device. UID 1000 and video GID 44 match this host. Verify the USB by-id link before reusing this config. The camera reports a generic serial, so use distinct physical USB paths if adding identical cameras.
 
-UniFi reserves 192.168.1.77 for the wired client Study NUC - 3D Printer Camera. If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together. For the logged-in GNOME account, AC idle suspend was disabled with the first command below. The second restores the previous behavior after 900 seconds.
+The camera service uses 192.168.1.77 on Wi-Fi. Wired Ethernet is retained for Wake-on-LAN. If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together. For the logged-in GNOME account, AC idle suspend was disabled with the first command below. The second restores the previous behavior after 900 seconds.
 
 ```sh
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
