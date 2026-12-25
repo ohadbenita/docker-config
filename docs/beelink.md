@@ -6,6 +6,7 @@ The files in this directory describe the active Beelink stacks:
 
 - `beelink/admin/docker-compose.yaml`
 - `beelink/media/docker-compose.yaml`
+- [On-demand Debian PXE installer](../beelink/debian-pxe/README.md) in `beelink/debian-pxe/`
 
 Keep Beelink runtime values in `/opt/stacks/admin/.env` and `/opt/stacks/media/.env`. The matching `.env.example` files list the required variable names. Never commit the real `.env` files.
 
