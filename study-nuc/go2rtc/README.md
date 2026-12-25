@@ -2,9 +2,9 @@
 
 [Open the print monitor](http://192.168.1.77:1984/print.html) or [watch the camera alone](http://192.168.1.77:1984/) from the trusted LAN. The viewer opens a live WebRTC session. The NUC keeps the camera warm even when nobody is watching. Only the observer saves images, while Moonraker reports printing.
 
-The Nebula supplies H.264 Main at 1920×1080, 30 fps. go2rtc reads one V4L2 source and forwards it to all viewers without transcoding. The nginx viewer exposes the player assets, two allowlisted WebSocket sources and a fresh keyframe check. The WebRTC media flows directly to go2rtc on UDP or TCP 8555. The management API is unpublished. The proxy permits only the Home Assistant host at 172.16.0.9 to open RTSP on TCP 8554. That host can also read the status JSON.
+The Nebula supplies H.264 Main at 1920×1080, 30 fps. go2rtc reads one V4L2 source and forwards it to all viewers without transcoding. The nginx viewer exposes the player assets, two allowlisted WebSocket sources and a fresh keyframe check. The WebRTC media flows directly to go2rtc on UDP or TCP 8555. The management API is unpublished. The proxy permits only the Home Assistant host at 172.16.0.9 to open RTSP on TCP 8554 for the Nebula and 8557 for the C920. That host can also read the status JSON.
 
-[Opposite view](http://192.168.1.77:1984/stream.html?src=c920&mode=webrtc) uses a separate go2rtc instance with FFmpeg. The C920 supplies MJPEG, encoded once at 1080p15 in low-latency H.264. No microphone is passed through. UDP and TCP 8556 carry its WebRTC media. The frame probe is /c920.mp4. HA RTSP, Telegram, OpenVINO and the archived timelapse still use the Nebula.
+[Opposite view](http://192.168.1.77:1984/stream.html?src=c920&mode=webrtc) uses a separate go2rtc instance with FFmpeg. The C920 supplies MJPEG, encoded once at 1080p15 in low-latency H.264. No microphone is passed through. UDP and TCP 8556 carry its WebRTC media. The frame probe is /c920.mp4. Telegram, OpenVINO and the archived timelapse still use the Nebula.
 
 Anyone on 192.168.1.0/24 can watch without a password. Keep the viewer and media ports off the public Internet. The HTTP viewer, timelapses and health response are unencrypted. The health response contains a camera image.
 
@@ -95,7 +95,7 @@ docker compose run --rm --no-deps -T -v "$PWD/observer/test_observer.py:/app/tes
 
 ## Home Assistant
 
-[3D printing](https://hass.benita.click/lovelace/3d-printing) uses the Generic Camera entity `camera.study_room_study_nuc_creality_nebula` with `rtsp://192.168.1.77:8554/nebula` over TCP. nginx.conf restricts RTSP to the Synology host. viewer.conf separately allows it to read /clips/status.json. Keep both allowlists in sync if the host address changes. The [Home Assistant package](https://github.com/ohadbenita/homeassistant/blob/master/packages/3d_printing.yaml) supplies the score as a percentage, review flag, observation timestamp and frame count. The dashboard and archive links require LAN access. The Home Assistant camera uses HA's own authenticated connection.
+[3D printing](https://hass.benita.click/lovelace/3d-printing) uses the Generic Camera entity `camera.study_room_study_nuc_creality_nebula` with `rtsp://192.168.1.77:8554/nebula` over TCP. The second card uses `camera.study_room_study_nuc_logitech_c920` with `rtsp://192.168.1.77:8557/c920`. nginx.conf restricts RTSP to the Synology host. viewer.conf separately allows it to read /clips/status.json. Keep both allowlists in sync if the host address changes. The [Home Assistant package](https://github.com/ohadbenita/homeassistant/blob/master/packages/3d_printing.yaml) supplies the score as a percentage, review flag, observation timestamp and frame count. The dashboard and archive links require LAN access. The Home Assistant camera uses HA's own authenticated connection.
 
 After adding the observer, two simultaneous Chrome tabs decoded 454 frames each over 15 seconds with median delay around 64 ms and p95 of 81 and 96 ms. Neither reported freezes, drops or lost packets. These figures are for direct WebRTC. HA can use a different playback path.
 
