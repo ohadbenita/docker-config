@@ -1,0 +1,11 @@
+app:
+  modules: [api, ws, v4l2, webrtc, mp4]
+api:
+  allow_paths: ["/", "/api/ws", "/api/frame.mp4"]
+webrtc:
+  candidates: ["192.168.1.77:8555"]
+  ice_servers: []
+streams:
+  nebula: v4l2:device?video=/dev/video0&input_format=h264&video_size=1920x1080&framerate=30
+preload:
+  nebula: video

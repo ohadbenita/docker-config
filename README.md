@@ -1,9 +1,10 @@
 # Docker configuration
 
-This repository stores Docker Compose files for two hosts:
+This repository stores Docker Compose files for three hosts:
 
 - The root stack folders are for the Synology host.
 - The `beelink/` folder has separate Compose files for the Beelink host.
+- The [study NUC](./study-nuc/go2rtc/README.md) serves the 3D printer camera over WebRTC.
 
 The hosts have different image versions, paths, ports, and runtime data. Keep each host's configuration in its own files.
 
