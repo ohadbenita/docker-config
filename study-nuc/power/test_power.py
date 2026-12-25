@@ -67,8 +67,13 @@ class PowerTests(unittest.TestCase):
             health.OFF.touch()
             self.assertEqual(health.health(), (200, "expected offline"))
             get.side_effect = None
-            get.return_value = io.BytesIO(b"a" * 1024)
-            get.return_value.status = 200
+            def good():
+                frame = io.BytesIO(b"a" * 1024)
+                frame.status = 200
+                return frame
+            get.side_effect = [good(), TimeoutError()]
+            self.assertEqual(health.health()[0], 503)
+            get.side_effect = [good(), good()]
             with patch("health.time.time", return_value=9999999999):
                 self.assertEqual(health.health(), (200, "camera online"))
             self.assertFalse(health.OFF.exists())

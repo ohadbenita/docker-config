@@ -36,4 +36,4 @@ Disable the automatic helper and remove `/etc/study-nuc-power-enabled` to disarm
 
 ## Adding another camera
 
-Power follows the host and printer. Add each new camera to go2rtc with a stable USB device path and a distinct health URL. Extend CAMERAS in health.py for monitoring and the relay readiness probe to cover both. For a second independent recorder, extend the local archive guard before enabling shutdown. A second printer also needs its own busy-state checks.
+Power follows the host and printer. Add each new camera to go2rtc with a stable USB device path and a distinct health URL. Kuma and the relay currently require both the Nebula and C920 frame probes. Update CAMERAS in health.py and the path list in relay.py together when changing cameras. For a second independent recorder, extend the local archive guard before enabling shutdown. A second printer also needs its own busy-state checks.

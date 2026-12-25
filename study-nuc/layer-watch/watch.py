@@ -1,5 +1,6 @@
 """Read-only study camera experiment. All measurements are in image pixels."""
 import bisect
+import io
 import json
 import math
 import re
@@ -60,9 +61,9 @@ class Plan:
 
 
 # Empirical curvature of the near, light-on-dark top edge on the study gantry.
-X = np.arange(100, 621, 5)
-ARC = np.rint(np.polyval([-0.000124, 0.288, 281.2], X)).astype(int)
-SHIFTS = np.arange(-60, 61)
+X = np.arange(60, 451, 4)
+ARC = np.rint(np.polyval([-0.0003814, 0.44, 367.2], X)).astype(int)
+SHIFTS = np.arange(-60, 41)
 ROWS = ARC + SHIFTS[:, None]
 
 
@@ -75,10 +76,41 @@ def edge(image):
     support = hits.sum(axis=1)
     best = int(np.argmax(support))
     count = int(support[best])
-    if count < 55 or abs(SHIFTS[best]) >= 55 or support[abs(SHIFTS - SHIFTS[best]) > 12].max() > count * .65:
+    if count < 55 or not -55 < SHIFTS[best] < 35 or support[abs(SHIFTS - SHIFTS[best]) > 12].max() > count * .65:
         return None, count
     close = support >= .90 * count
     return float(np.median(SHIFTS[close])), count
+
+
+def thickness(image):
+    x = np.arange(280, 430, 3)
+    y = np.arange(165, 425)[:, None] - np.rint(.25 * (x - 255)).astype(int)
+    pixels = image[y, x].astype(np.int16)
+    rise = pixels[5:] - pixels[:-5]
+    # Paired sloping transitions at the top and bottom of a bright front wall.
+    rows = np.arange(len(rise))
+    candidates = np.where((rows >= 180) & (rows <= 225), (-rise > 35).sum(1), 0)
+    bottom = int(np.argmax(candidates))
+    if candidates[bottom] < 30:
+        return None
+    ups = np.where((rows < bottom - 10) & (rows > bottom - 175), (rise > 35).sum(1), 0)
+    top = int(np.argmax(ups))
+    if ups[top] < 30 or np.median(pixels[top+5:bottom]) < 125:
+        return None
+    return bottom - top
+
+
+def second_view():
+    # Independent diagnostic only. C920 is fixed, so measure the apparent wall
+    # height between two edges rather than reusing the gantry calibration.
+    try:
+        with urlopen("http://c920:1984/api/frame.mp4?src=c920", timeout=3) as r:
+            data = r.read(2_000_000)
+        with av.open(io.BytesIO(data), format="mp4") as stream:
+            frame = next(stream.decode(video=0)).reformat(width=960, height=540, format="gray")
+            return dict(c920_height_px=thickness(frame.to_ndarray()))
+    except (OSError, ValueError, StopIteration, av.FFmpegError):
+        return dict(c920_error=True)
 
 
 class Trend:
@@ -177,7 +209,8 @@ class Watch:
             gray = next(stream.decode(video=0)).reformat(width=960, height=540, format="gray")
             value, support = edge(gray.to_ndarray())
         self.frame = latest
-        return dict(result, edge_px=value, support=support, **self.trend.observe(layer, walls, value))
+        return dict(result, edge_px=value, support=support, **second_view(),
+                    **self.trend.observe(layer, walls, value))
 
 
 def run():

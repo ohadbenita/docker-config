@@ -81,3 +81,27 @@ services:
       options:
         max-size: 5m
         max-file: "3"
+
+  c920:
+    build: ./c920
+    restart: unless-stopped
+    user: "1000:44"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    devices:
+      - /dev/v4l/by-id/usb-046d_HD_Pro_Webcam_C920-video-index0:/dev/video0:rw
+    ports:
+      - "192.168.1.77:8556:8556/tcp"
+      - "192.168.1.77:8556:8556/udp"
+    healthcheck:
+      test: ["CMD-SHELL", "ffprobe -v error -rtsp_transport tcp -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 rtsp://127.0.0.1:8554/c920 | grep -q h264"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: local
+      options:
+        max-size: 5m
+        max-file: "3"

@@ -57,3 +57,14 @@ class TestWatch(unittest.TestCase):
             for _ in range(2):
                 self.assertEqual(w.poll()["state"], "unsupported_plan")
             fetch.assert_called_once()
+
+    def test_fixed_view(self):
+        from watch import thickness, second_view
+        from unittest.mock import patch
+        a = np.zeros((540, 960), np.uint8)
+        self.assertIsNone(thickness(a))
+        y = np.arange(540)[:, None] + np.rint(.25 * (np.arange(960) - 255))
+        a[(y >= 320) & (y < 370)] = 180
+        self.assertEqual(thickness(a), 50)
+        with patch("watch.urlopen", side_effect=TimeoutError()):
+            self.assertTrue(second_view()["c920_error"])

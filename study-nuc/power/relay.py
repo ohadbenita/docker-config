@@ -26,9 +26,10 @@ def wake():
 
 def online(action):
     try:
-        with urllib.request.urlopen("http://192.168.1.77:1984/health.mp4", timeout=7) as r:
-            if len(r.read(1024)) < 1024:
-                return False
+        for path in ("health.mp4", "c920.mp4"):
+            with urllib.request.urlopen("http://192.168.1.77:1984/" + path, timeout=7) as r:
+                if len(r.read(1024)) < 1024:
+                    return False
         if action == "camera":
             return True
         with urllib.request.urlopen("http://192.168.1.77:1984/clips/status.json", timeout=4) as r:
