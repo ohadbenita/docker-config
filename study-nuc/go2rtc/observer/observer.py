@@ -73,7 +73,9 @@ def render(frames, destination, rate=RATE):
     """Remux independent camera keyframes at a constant playback rate."""
     temp = DATA / (destination.stem + ".tmp.mp4")
     size = sum(len(p) if isinstance(p, bytes) else p.stat().st_size for p in frames)
-    reserve = 1024**2 if rate != RATE else HEADROOM
+    # Capture already reserved space for this output. Let file allocation,
+    # metadata and the review video consume their share of that allowance.
+    reserve = 1024**2
     if storage_used() + size + reserve > LIMIT:
         raise OSError("Recording budget exceeded. Archive completed clips before retrying.")
     with av.open(str(temp), "w", options={"movflags": "+faststart"}) as video:
