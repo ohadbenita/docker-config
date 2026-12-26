@@ -1,0 +1,23 @@
+[Unit]
+Description=LAN-only HTTP access to the hotspot dashboard
+After=network-online.target uhg.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+DynamicUser=yes
+EnvironmentFile=/etc/uhg-lan.env
+# Preserve authentication for /api/status by avoiding a loopback source.
+ExecStart=/usr/bin/socat -T 120 TCP4-LISTEN:8088,bind=${LAN_IP},so-bindtodevice=ens5,range=${LAN_CIDR},reuseaddr,fork,max-children=32 TCP4:127.0.0.1:8088,bind=${LAN_IP}
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

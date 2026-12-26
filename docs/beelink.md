@@ -28,3 +28,5 @@ docker compose -f /opt/stacks/docker-config/beelink/media/docker-compose.yaml --
 The Compose files use absolute Beelink paths. Keep application data under the existing host directories; do not move it when updating the repository.
 
 See the [backup and recovery README](../beelink/admin/config-backup/README.md) for storage locations, schedules, monitoring, and recovery.
+
+See the [primary fiber monitor](../beelink/admin/fiber-monitor/README.md) for CloudWatch deployment, backup filtering and UptimeRobot push alerts.

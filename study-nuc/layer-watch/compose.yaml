@@ -1,0 +1,30 @@
+name: study-layer-watch
+services:
+  shadow:
+    build: .
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ../go2rtc/data:/data:ro
+    tmpfs: [/tmp:size=1m]
+    environment:
+      OPENBLAS_NUM_THREADS: "1"
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp -name pulse -mmin -2 | grep -q pulse"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+    logging:
+      driver: local
+      options:
+        max-size: 2m
+        max-file: "3"
+networks:
+  default:
+    external: true
+    name: study-camera_default

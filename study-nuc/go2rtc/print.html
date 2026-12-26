@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study NUC · Print monitor</title>
+<style>
+*{box-sizing:border-box}body{background:#101618;color:#edf3f3;font:16px system-ui;margin:auto;max-width:1120px;padding:3vw}
+header,nav,section{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+h1{font-size:clamp(22px,3vw,32px)}a{color:#8ae8cc}iframe{width:100%;aspect-ratio:16/9;border:none;background:#000;border-radius:12px}
+section{padding:18px 0;border-bottom:1px solid #395052}small,p{color:#b6c4c7}output{display:block;font-weight:600;margin-top:6px}
+#review{color:#ffc37c}nav{justify-content:start}
+.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:1rem}
+.views a{display:inline-block;margin-bottom:.5rem}
+</style>
+<header><h1>Study NUC · Print monitor</h1><a href="/">Full-screen camera</a></header>
+<div class="views">
+<div><a href="/stream.html?src=nebula&amp;mode=webrtc">Nebula · AI and timelapse ↗</a>
+<iframe title="Live Nebula camera" allow="autoplay; fullscreen" src="/stream.html?src=nebula&mode=webrtc"></iframe></div>
+<div><a href="/stream.html?src=c920&amp;mode=webrtc">Logitech C920 · opposite view ↗</a>
+<iframe title="Live C920 camera" allow="autoplay; fullscreen" src="/stream.html?src=c920&amp;mode=webrtc"></iframe></div>
+</div>
+<section aria-live="polite">
+<div><small>Printer</small><output id="state">Connecting…</output></div>
+<div><small>Failure score · OpenVINO</small><output id="score">—</output></div>
+<div><small>Timelapse frames</small><output id="frames">—</output></div>
+<div><small>Last check</small><output id="updated">—</output></div>
+</section>
+<p id="storage"></p>
+<p id="review" role="alert"></p>
+<nav><a id="preview" hidden href="/clips/preview.mp4">Play recent frames</a><a href="/clips/">Timelapse archive</a></nav>
+<p>Local estimates only. The model can miss failures and never pauses the printer.</p>
+<script>
+const field=id=>document.getElementById(id);
+async function update(){
+  let data;
+  try {
+    const response=await fetch('/clips/status.json',{cache:'no-store',signal:AbortSignal.timeout(7000)});
+    data=await response.json();
+    if(Date.now()-Date.parse(data.updated)>45000) throw Error('stale');
+  } catch { data={state:'Observer unavailable'}; }
+  field('state').textContent=data.state;
+  field('score').textContent=data.failure_score?.toFixed(3) ?? '—';
+  field('frames').textContent=data.frames ?? '—';
+  field('updated').textContent=data.updated ? new Date(data.updated).toLocaleTimeString() : '—';
+  field('review').textContent=data.review ? 'Check the print. Three consecutive frames scored at least 0.90.' : '';
+  field('storage').textContent=data.limit_bytes ?
+    `Storage · ${(data.storage_bytes/1e9).toFixed(2)} / ${data.limit_bytes/1e9} GB` +
+    (data.recording_paused ? ' · Recording paused. Archive completed clips to resume.' : '') : '';
+  field('preview').hidden=!data.frames;
+  setTimeout(update,10000);
+}
+update();
+</script>
+</html>
