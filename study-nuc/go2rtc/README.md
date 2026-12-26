@@ -133,3 +133,15 @@ On the NUC, install the following line once with the stack owner's crontab. Remo
 ```cron
 * * * * * /bin/sh "$HOME/stacks/go2rtc/recover-usb.sh"
 ```
+
+### Telegram follow-up after completion
+
+Only a matching Moonraker completion queues an upload copy. A single background worker transcodes the finished Nebula archive at 720p24 with H.264, targeting 42 MB and rejecting files over 48 MB or with missing frames. Temporary encoding uses the container's memory-backed /tmp. Capture reserves 48 MB in the 25 GB budget. The newest Telegram copy replaces the previous upload copy. Full-resolution archives remain untouched.
+
+Home Assistant on 172.16.0.9 checks /clips/telegram.json every ten seconds for up to 30 attempts. It checks the filename, completion time and available clip ID before fetching /clips/telegram-<clip>.mp4 and uploading it to the existing notification group. Partial recordings are labeled. The summary and snapshot run independently. The NUC has no bot credential. If the follow-up is missing, check the observer logs for "Telegram video", the HA automation trace and the 10-minute shutdown window. A failed or late encode does not replay on startup.
+
+Run the lifecycle tests from this directory on the NUC with both cameras reachable and the observer image built.
+
+```sh
+docker compose run --rm --no-deps -v "$PWD/observer:/test:ro" -w /test observer python -B -m unittest -v
+```

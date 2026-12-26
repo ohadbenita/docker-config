@@ -10,6 +10,11 @@ import observer as app
 
 
 class TestObserver(unittest.TestCase):
+    def setUp(self):
+        worker = patch.object(app.VIDEOS, "submit", side_effect=lambda fn, *args: fn(*args))
+        self.submit = worker.start()
+        self.addCleanup(worker.stop)
+
     def test_finish_at_budget_with_review(self):
         frame = app.get(app.FRAME)
         status = dict(state="printing", filename="budget", print_duration=10)
@@ -27,7 +32,7 @@ class TestObserver(unittest.TestCase):
                                 get=get, ALERT_BYTES=3 * len(frame)), \
                     patch.object(app, "score", return_value=0.96) as inference:
                 # Exactly one frame, preview, final movie and full review window.
-                limit = app.storage_used() + app.HEADROOM + app.ALERT_BYTES + 3 * len(frame)
+                limit = app.storage_used() + app.HEADROOM + app.ALERT_BYTES + app.VIDEO_LIMIT + 3 * len(frame)
                 with patch.object(app, "LIMIT", limit):
                     for _ in range(4):
                         app.tick(None)
@@ -42,6 +47,30 @@ class TestObserver(unittest.TestCase):
                     self.assertFalse(app.ACTIVE.exists())
                     with av.open(str(public / (report["clip"] + ".mp4"))) as clip:
                         self.assertEqual(sum(1 for _ in clip.decode(video=0)), 1)
+
+    def test_cancel_and_encoder_failure_preserve_archive(self):
+        frame = app.get(app.FRAME)
+        for state in ("cancelled", "error", "complete"):
+            with self.subTest(state=state), tempfile.TemporaryDirectory(dir=app.DATA) as d:
+                root = Path(d)
+                public = root / "public"
+                public.mkdir()
+                active = root / "active.json"
+                job = dict(id="20261225T181944Z", filename="example", elapsed=20)
+                app.save(active, job)
+                folder = root / job["id"]
+                folder.mkdir()
+                (folder / "1.mp4").write_bytes(frame)
+                stats = dict(state=state, filename="example", print_duration=30)
+                payload = json.dumps({"result": {"status": {"print_stats": stats}}})
+                with patch.multiple(app, DATA=root, PUBLIC=public, ACTIVE=active), \
+                        patch.object(app, "get", return_value=payload), \
+                        patch.object(app, "encode_video", side_effect=ValueError("test")) as encoder:
+                    app.tick(None)
+                    self.assertEqual(encoder.called, state == "complete")
+                    self.assertFalse(active.exists())
+                    self.assertTrue((public / (job["id"] + ".mp4")).exists())
+                    self.assertFalse((public / "telegram.json").exists())
 
     def test_lifecycle(self):
         frame = app.get(app.FRAME)
@@ -92,6 +121,12 @@ class TestObserver(unittest.TestCase):
                 self.assertTrue(app.ACTIVE.exists())
                 app.tick(model)
                 self.assertFalse(app.ACTIVE.exists())
+                self.submit.assert_called_once()
+                ready = json.loads((public / "telegram.json").read_text())
+                self.assertEqual(ready["clip"], job)
+                self.assertTrue(ready["partial"])
+                with av.open(str(public / ("telegram-" + job + ".mp4"))) as video:
+                    self.assertEqual(sum(1 for _ in video.decode(video=0)), 4)
                 self.assertFalse(alert.exists())
                 self.assertFalse(app.RECENT)
                 self.assertFalse((public / "preview.mp4").exists())

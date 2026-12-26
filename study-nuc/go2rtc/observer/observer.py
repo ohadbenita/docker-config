@@ -3,9 +3,11 @@ import io
 import json
 import os
 import shutil
+import tempfile
 import time
 import urllib.request
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
@@ -22,6 +24,8 @@ PRINTER = os.environ.get("MOONRAKER", "http://172.16.1.129:7125")
 FRAME = "http://go2rtc:1984/api/frame.mp4?src=nebula"
 RATE = 24
 RECENT = deque(maxlen=60)
+VIDEO_LIMIT = 48_000_000
+VIDEOS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="telegram")
 ALERT_BYTES = 6_000_000
 LIMIT = int(os.getenv("RECORDING_LIMIT_BYTES", "25000000000"))
 HEADROOM = 16 * 1024**2  # MP4 headers, filesystem rounding, status and score writes
@@ -39,7 +43,7 @@ def can_capture(used, frames, incoming):
     # The old preview remains until replacement. The new preview and the
     # final movie must both fit alongside all the individual source frames.
     sizes = [frame.stat().st_size for frame in frames] + [incoming]
-    needed = incoming + sum(sizes) + sum(sizes[-240:]) + ALERT_BYTES + HEADROOM
+    needed = incoming + sum(sizes) + sum(sizes[-240:]) + ALERT_BYTES + HEADROOM + VIDEO_LIMIT
     return (used + needed <= LIMIT
             and shutil.disk_usage(DATA).free >= needed + 10 * 1024**3)
 
@@ -120,7 +124,58 @@ def update_alert(job, data, now):
     return path.exists()
 
 
-def finish(job):
+def encode_video(source, target):
+    """Keep the full duration. Bound both the bitrate and the actual upload size."""
+    with av.open(str(source)) as movie:
+        frames = movie.streams.video[0].frames
+        if not frames:
+            raise ValueError("Missing frame count")
+        with av.open(str(target), "w", options={"movflags": "+faststart"}) as output:
+            stream = output.add_stream("libx264", rate=RATE)
+            stream.width, stream.height = 1280, 720
+            stream.pix_fmt = "yuv420p"
+            stream.thread_count = 2
+            stream.options = {"preset": "veryfast", "crf": "23",
+                              "maxrate": str(42_000_000 * 8 * RATE // frames),
+                              "bufsize": "3000000"}
+            for index, frame in enumerate(movie.decode(video=0)):
+                scaled = frame.reformat(width=1280, height=720, format="yuv420p")
+                scaled.pts, scaled.time_base = index, Fraction(1, RATE)
+                output.mux(stream.encode(scaled))
+                if index % 120 == 0 and target.exists() and target.stat().st_size > VIDEO_LIMIT:
+                    raise ValueError("Telegram size limit exceeded")
+            output.mux(stream.encode())
+    with av.open(str(target)) as result:
+        if result.streams.video[0].frames != frames or target.stat().st_size > VIDEO_LIMIT:
+            raise ValueError("Incomplete or oversized Telegram video")
+
+
+def publish_video(job, completed):
+    clip = job["id"]
+    temp = DATA / "telegram.tmp"
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "video.mp4"
+            encode_video(PUBLIC / (clip + ".mp4"), target)
+            if (storage_used() + VIDEO_LIMIT + HEADROOM > LIMIT
+                    or shutil.disk_usage(DATA).free < VIDEO_LIMIT + 10 * 1024**3):
+                raise OSError("No space for Telegram copy")
+            shutil.copyfile(target, temp)
+            video = PUBLIC / ("telegram-" + clip + ".mp4")
+            temp.replace(video)
+            save(PUBLIC / "telegram.json", dict(clip=clip, filename=job["filename"],
+                 completed=completed, partial=clip.endswith("-partial") or job.get("had_gap", False)))
+            for previous in PUBLIC.glob("telegram-*.mp4"):
+                if previous != video:
+                    previous.unlink(missing_ok=True)
+            print("Telegram video ready", clip, video.stat().st_size)
+    except Exception as exc:
+        print("Telegram video unavailable", clip, repr(exc))
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def finish(job, completed=None):
     folder = DATA / job["id"]
     frames = sorted(folder.glob("*.mp4"))
     if frames:
@@ -133,6 +188,8 @@ def finish(job):
     # Only discard scratch frames after successfully publishing the complete MP4.
     for frame in frames:
         frame.unlink()
+    if frames and completed is not None:
+        VIDEOS.submit(publish_video, job, completed)
 
 
 def tick(model):
@@ -143,7 +200,8 @@ def tick(model):
     if job and (state in {"complete", "cancelled", "error", "standby"}
                 or (state in {"printing", "paused"} and
                     (filename != job["filename"] or elapsed + 2 < job["elapsed"]))):
-        finish(job)
+        done = state == "complete" and filename == job["filename"]
+        finish(job, time.time() if done else None)
         job = None
 
     report = {"updated": datetime.now(timezone.utc).isoformat(), "state": state,
@@ -173,6 +231,8 @@ def tick(model):
                 job["preview"] = now
         elif not job.get("recording_paused"):
             print("Recording paused for storage. Archive finished clips to resume.")
+        if not recording:
+            job["had_gap"] = True
         job["recording_paused"] = report["recording_paused"] = not recording
         value = score(model, image)
         previous = job["streak"] if now - job.get("sample", 0) < 25 else 0
