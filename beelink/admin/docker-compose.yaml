@@ -49,7 +49,7 @@ services:
       - 8.8.8.8
 
   wud:
-    image: getwud/wud:9.9.0
+    image: getwud/wud:9.10.1
     container_name: admin-wud
     restart: unless-stopped
     labels:
@@ -59,6 +59,18 @@ services:
       - TZ=Asia/Jerusalem
       - WUD_WATCHER_LOCAL_SOCKET=/var/run/docker.sock
       - WUD_WATCHER_LOCAL_CRON=45 9 * * *
+      - WUD_WATCHER_SYNOLOGY_HOST=172.16.0.9
+      - WUD_WATCHER_SYNOLOGY_PORT=2376
+      - WUD_WATCHER_SYNOLOGY_CAFILE=/run/secrets/synology-wud/ca.pem
+      - WUD_WATCHER_SYNOLOGY_CERTFILE=/run/secrets/synology-wud/client-cert.pem
+      - WUD_WATCHER_SYNOLOGY_KEYFILE=/run/secrets/synology-wud/client-key.pem
+      - WUD_WATCHER_SYNOLOGY_CRON=0 3 * * *
+      - WUD_WATCHER_SYNOLOGY_JITTER=1
+      - WUD_WATCHER_SYNOLOGY_INCLUDE=^network-cloudflare-tunnel-hass(-replica)?$
+      - WUD_WATCHER_SYNOLOGY_WATCHATSTART=false
+      - WUD_WATCHER_SYNOLOGY_WATCHEVENTS=false
+      - WUD_WATCHER_SYNOLOGY_WATCHBYDEFAULT=false
+      - WUD_WATCHER_SYNOLOGY_WATCHDIGESTDEFAULT=true
       - WUD_TRIGGER_DOCKERCOMPOSE_MEDIA_BACKUP=true
       - WUD_TRIGGER_DOCKERCOMPOSE_MEDIA_FILE=/compose/media/compose.yaml
       - WUD_TRIGGER_DOCKERCOMPOSE_MEDIA_INCLUDEBYDEFAULT=false
@@ -75,6 +87,19 @@ services:
       - WUD_TRIGGER_DOCKER_LOCAL_INCLUDEBYDEFAULT=false
       - WUD_TRIGGER_DOCKER_LOCAL_ROLLBACK=true
       - WUD_TRIGGER_DOCKER_LOCAL_ROLLBACKGRACE=60000
+      # Only the two Synology containers opt into the remote Docker trigger via labels.
+      # The batch command returns immediately unless its batch contains a tunnel.
+      - WUD_TRIGGER_DOCKER_SYNOLOGY_AUTO=false
+      - WUD_TRIGGER_DOCKER_SYNOLOGY_INCLUDEBYDEFAULT=false
+      - WUD_TRIGGER_DOCKER_SYNOLOGY_ROLLBACK=true
+      - WUD_TRIGGER_DOCKER_SYNOLOGY_ROLLBACKGRACE=60000
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_CMD=node /wud/synology-cloudflared-rollout.js
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_TIMEOUT=1800000
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_AUTO=true
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_EVENTS=available
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_MODE=batch
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_ONCE=false
+      - WUD_TRIGGER_COMMAND_CLOUDFLARED_INCLUDEBYDEFAULT=true
       - WUD_WATCHER_LOCAL_WATCHBYDEFAULT=false
       - WUD_AUTH_ADMIN_USER=${WUD_AUTH_ADMIN_USER}
       - WUD_AUTH_ADMIN_PASSWORD=${WUD_AUTH_ADMIN_PASSWORD}
@@ -89,11 +114,12 @@ services:
       - /opt/admin/wud:/store
       - /opt/stacks/media:/compose/media
       - /opt/stacks/admin:/compose/admin
+      - /opt/stacks/admin/wud/synology-cloudflared-rollout.js:/wud/synology-cloudflared-rollout.js:ro
+      - /opt/stacks/admin/secrets/synology-wud:/run/secrets/synology-wud:ro
     ports:
       - "3000:3000"
     networks:
       - admin
-
 
   uptime-kuma:
     image: louislam/uptime-kuma:latest

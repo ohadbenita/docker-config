@@ -2,6 +2,8 @@
 
 If Beelink is down, start with the latest encrypted snapshot on the Synology. If the Synology is also unavailable, use the existing S3 Hyper Backup repository. Get the [Beelink Backup Recovery Key](https://start.1password.com/open/i?a=ATF4FB73IJEBLO6AJQYPAXXZQ4&h=lightricks.1password.com&i=itpslnwnpmwbyxwczuwhqqef2q&v=tqvf63zfjfcnnxnj6sm4izmjuy) from 1Password before you restore.
 
+See the [central backup and recovery guide](../../../docs/backup-and-recovery.md) for Synology Hyper Backup tasks, S3 targets, and coverage gaps.
+
 ## Where things are stored
 
 | Data | Live location | Synology copy |

@@ -7,9 +7,10 @@ services:
     volumes:
       - /opt/stacks/media/isponsorblocktv:/app/data
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
       - "wud.watch=true"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
 
 
   isponsorblocktv-webui:
@@ -31,13 +32,14 @@ services:
       - /opt/stacks/media/isponsorblocktv:/data
       - /opt/stacks/docker-config/beelink/media/webui-base.html:/usr/local/lib/python3.12/site-packages/app/templates/base.html:ro
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
       - "wud.watch=true"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
 
 
   jellyfin:
-    image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls60
+    image: lscr.io/linuxserver/jellyfin:latest
     container_name: media-jellyfin
     restart: unless-stopped
 
@@ -70,13 +72,15 @@ services:
       - 8.8.8.8
 
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.trigger.dockercompose.media.enabled=false"
+      - "wud.rollback.enable=true"
       - "wud.watch=true"
-      - 'wud.tag.include=^12\.4ubu2604-ls\d+$$'
+      - 'wud.tag.include=latest'
+      - "wud.watch.digest=true"
 
   transmission:
-    image: lscr.io/linuxserver/transmission:4.1.4
+    image: lscr.io/linuxserver/transmission:4.1.5
     container_name: media-transmission
     restart: unless-stopped
     network_mode: host
@@ -90,8 +94,9 @@ services:
       - /mnt/synology/jellyfin/downloads/watch:/watch
       - /etc/localtime:/etc/localtime:ro
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
       - "wud.watch=true"
       - 'wud.tag.include=^4\.\d+\.\d+$$'
 
@@ -108,14 +113,28 @@ services:
       - TZ=Asia/Jerusalem
     volumes:
       - /opt/media/radarr/config:/config
-      - /mnt/synology/jellyfin/downloads:/downloads
-      - /mnt/synology/jellyfin/Movies:/movies
+      # One mount lets the importer link completed torrents into the library.
+      - /mnt/synology/jellyfin:/data
+    tmpfs:
+      - /data/config:ro
+      - /data/#recycle:ro
+      - /data/Kids Movies:ro
+      - /data/TV Shows:ro
+    # Keep existing application and download client paths across recreations.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        ln -sfn /data/downloads /downloads
+        ln -sfn "/data/Movies" /movies
+        exec /init
     dns:
       - 1.1.1.1
       - 8.8.8.8
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.trigger.dockercompose.media.enabled=false"
+      - "wud.rollback.enable=true"
       - "wud.watch=true"
 
   
@@ -131,14 +150,28 @@ services:
       - TZ=Asia/Jerusalem
     volumes:
       - /opt/media/sonarr/config:/config
-      - /mnt/synology/jellyfin/downloads:/downloads
-      - /mnt/synology/jellyfin/TV Shows:/tv
+      # One mount lets the importer link completed torrents into the library.
+      - /mnt/synology/jellyfin:/data
+    tmpfs:
+      - /data/config:ro
+      - /data/#recycle:ro
+      - /data/Kids Movies:ro
+      - /data/Movies:ro
+    # Keep existing application and download client paths across recreations.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        ln -sfn /data/downloads /downloads
+        ln -sfn "/data/TV Shows" /tv
+        exec /init
     dns:
       - 1.1.1.1
       - 8.8.8.8
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
       - "wud.watch=true"
 
 
@@ -182,8 +215,9 @@ services:
       - 1.1.1.1
       - 8.8.8.8
     labels:
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
       - "wud.watch=true"
 
 
@@ -203,8 +237,9 @@ services:
       - 8.8.8.8
     labels:
       - "wud.watch.digest=true"
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
       - "wud.watch=true"
 
 
@@ -223,8 +258,9 @@ services:
       - 8.8.8.8
     labels:
       - "wud.watch.digest=true"
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
       - "wud.watch=true"
       - 'wud.tag.include=^3\.13-alpine$$'
 
@@ -248,7 +284,8 @@ services:
       - SYNOLOGY_CONTAINERS=admin-portainer:admin-prune-cleanup:code-server:hass-gen-ai-server:hass-homeassistant:hass-mariadb:hass-matter-server:hass-mosquitto:hass-tasmoadmin:hass-zigbee2mqtt-main-floor:hass-zigbee2mqtt-upper-floor:network-cloudflare-tunnel-hass:telegram-relay
     labels:
       - "wud.watch.digest=true"
-      - "wud.trigger.include=dockercompose.media,telegram.infra"
-      - "wud.trigger.dockercompose.media.enabled=true"
+      - "wud.trigger.include=docker.local,telegram.infra"
+      - "wud.rollback.enable=true"
+      - "wud.trigger.dockercompose.media.enabled=false"
       - "wud.watch=true"
       - 'wud.tag.include=^3\.13-alpine$$'

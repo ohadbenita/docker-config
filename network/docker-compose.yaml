@@ -16,7 +16,10 @@ services:
     network_mode: host
     command: tunnel --no-autoupdate run --token ${HASS_CF_TUNNEL_TOKEN}
     labels:
-      - "com.centurylinklabs.watchtower.enable=true"
+      - "wud.watch=true"
+      - "wud.watch.digest=true"
+      - "wud.trigger.docker.synology.enabled=true"
+      - "wud.rollback.enable=true"
 
   cloudflare-tunnel-replica:
     container_name: network-cloudflare-tunnel-hass-replica
@@ -33,4 +36,7 @@ services:
     network_mode: host
     command: tunnel --no-autoupdate run --token ${HASS_CF_TUNNEL_TOKEN}
     labels:
-      - "com.centurylinklabs.watchtower.enable=true"
+      - "wud.watch=true"
+      - "wud.watch.digest=true"
+      - "wud.trigger.docker.synology.enabled=true"
+      - "wud.rollback.enable=true"

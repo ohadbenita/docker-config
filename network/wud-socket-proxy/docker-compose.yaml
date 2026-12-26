@@ -1,0 +1,53 @@
+services:
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:3.4
+    container_name: network-wud-synology-socket-proxy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CONTAINERS: "1"
+      IMAGES: "1"
+      INFO: "1"
+      VERSION: "1"
+      PING: "1"
+      NETWORKS: "1"
+      VOLUMES: "1"
+      POST: "1"
+      DELETE: "1"
+      BUILD: "0"
+      COMMIT: "0"
+      CONFIGS: "0"
+      DISTRIBUTION: "0"
+      EXEC: "0"
+      PLUGINS: "0"
+      SECRETS: "0"
+      SERVICES: "0"
+      SWARM: "0"
+      SYSTEM: "0"
+      TASKS: "0"
+      EVENTS: "0"
+    networks:
+      - wud-synology
+
+  tls-gateway:
+    image: nginx:1.30.9-alpine3.24
+    container_name: network-wud-synology-tls
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "172.16.0.9:2376:2376"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - /volume1/Media/SmartHome/Config/wud-synology/tls:/etc/nginx/certs:ro
+    depends_on:
+      - docker-socket-proxy
+    networks:
+      - wud-synology
+
+networks:
+  wud-synology:
+    name: network-wud-synology
