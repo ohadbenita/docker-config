@@ -3,7 +3,9 @@ import fcntl
 import os
 import json
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from http.client import HTTPException
 import socket
 import subprocess
 import sys
@@ -24,12 +26,16 @@ def wake():
             time.sleep(0.25)
 
 
+def has_frame(path):
+    with urllib.request.urlopen("http://192.168.1.77:1984/" + path, timeout=7) as r:
+        return r.status == 200 and len(r.read(1024)) >= 1024
+
+
 def online(action):
     try:
-        for path in ("health.mp4", "c920.mp4"):
-            with urllib.request.urlopen("http://192.168.1.77:1984/" + path, timeout=7) as r:
-                if len(r.read(1024)) < 1024:
-                    return False
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            if not all(pool.map(has_frame, ("health.mp4", "c920.mp4", "c920b.mp4"))):
+                return False
         if action == "camera":
             return True
         with urllib.request.urlopen("http://192.168.1.77:1984/clips/status.json", timeout=4) as r:
@@ -40,7 +46,7 @@ def online(action):
         if action == "inference":
             return status["state"] == "printing" and isinstance(status["failure_score"], (int, float))
         return True
-    except (OSError, KeyError, TypeError, ValueError):
+    except (OSError, HTTPException, KeyError, TypeError, ValueError):
         return False
 
 
