@@ -1,5 +1,6 @@
 """Beelink forced SSH command. No arbitrary host, port or shell arguments."""
 import fcntl
+import re
 import os
 import json
 import urllib.request
@@ -57,9 +58,11 @@ def run(action):
         OFF.unlink(missing_ok=True)
         wake()
         return 0
-    if action not in ("check", "idle", "outlet-off"):
+    notice = re.fullmatch(r"(?:complete:[0-9]{10}:(?:auto|[0-9]{8}T[0-9]{6}Z(?:-partial)?):[a-zA-Z0-9+/=]{1,1024}"
+                          r"|sent:[0-9]{8}T[0-9]{6}Z(?:-partial)?)", action)
+    if not notice and action not in ("check", "idle", "outlet-off"):
         return 2
-    if action != "check" and OFF.exists() and not online("camera"):
+    if not notice and action != "check" and OFF.exists() and not online("camera"):
         print("already off")
         return 0
     result = subprocess.run([
@@ -68,7 +71,7 @@ def run(action):
         "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={ROOT}/known_hosts",
         "-i", str(ROOT / "nuc_key"), "ohadbenita@192.168.1.77", action,
     ], timeout=15)
-    if result.returncode == 0 and action != "check":
+    if result.returncode == 0 and action in ("idle", "outlet-off"):
         OFF.touch()
     return result.returncode
 

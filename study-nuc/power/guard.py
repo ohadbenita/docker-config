@@ -16,12 +16,21 @@ IDLE = {"standby", "complete", "cancelled"}
 def ready(data, printer_off=False):
     if (data / "active.json").exists() or any(data.glob("*.tmp.mp4")):
         return False
+    delivery = data / "delivery.json"
+    recent = False
+    if delivery.exists():
+        job = json.loads(delivery.read_text())
+        sent = data / "sent.json"
+        if not sent.exists() or json.loads(sent.read_text()) != job:
+            return False
+        recent = 0 <= time.time() - job["completed"] <= 1800
     try:
         with urllib.request.urlopen(URL, timeout=4) as reply:
             state = json.load(reply)["result"]["status"]["print_stats"]["state"]
     except OSError:
-        # Only HA's explicit, sustained outlet-off signal permits an offline printer.
-        return printer_off and not (data / "active.json").exists()
+        # HA counted down from completion. Require its matching Telegram
+        # acknowledgement when the outlet is still on.
+        return (printer_off or recent) and not (data / "active.json").exists()
     if state not in IDLE:
         return False
     report = json.loads((data / "public/status.json").read_text())
