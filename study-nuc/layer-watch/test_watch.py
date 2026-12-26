@@ -68,3 +68,17 @@ class TestWatch(unittest.TestCase):
         self.assertEqual(thickness(a), 50)
         with patch("watch.urlopen", side_effect=TimeoutError()):
             self.assertTrue(second_view()["c920_error"])
+
+    def test_late_boot_partial_archive(self):
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from watch import Watch
+        with TemporaryDirectory() as folder, patch("watch.DATA", Path(folder)), patch("watch.fetch", return_value=BLOCK):
+            meta = Path(folder) / "active.json"
+            meta.write_text('{"id":"20261225T181944Z-partial","filename":"print.gcode"}')
+            w = Watch()
+            self.assertEqual(w.poll()["state"], "waiting")
+            meta.write_text('{"id":"20261225T181944Z-partial/..","filename":"print.gcode"}')
+            with self.assertRaises(ValueError):
+                w.poll()

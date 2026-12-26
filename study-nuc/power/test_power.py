@@ -77,3 +77,22 @@ class PowerTests(unittest.TestCase):
             with patch("health.time.time", return_value=9999999999):
                 self.assertEqual(health.health(), (200, "camera online"))
             self.assertFalse(health.OFF.exists())
+
+    @patch("guard.subprocess.call")
+    @patch("guard.subprocess.check_output", return_value="Wake-on: g")
+    @patch("guard.ready", return_value=True)
+    def test_defer_shutdown_until_ssh_can_reply(self, ready, wol, call):
+        with patch.object(guard, "DATA", self.data), patch.object(Path, "is_file", return_value=True), \
+                patch.object(Path, "read_text", return_value="1"):
+            call.return_value = 0
+            self.assertEqual(guard.main("outlet-off"), 0)
+            ready.assert_called_once_with(self.data, True)
+            cmd = call.call_args[0][0]
+            self.assertEqual(cmd[0], "/usr/bin/systemd-run")
+            self.assertIn("--on-active=5s", cmd)
+            self.assertEqual(cmd[-3:], ["/usr/bin/systemctl", "poweroff", "--no-block"])
+            call.return_value = 1
+            self.assertEqual(guard.main("idle"), 1)
+            wol.return_value = "Wake-on: d"
+            self.assertEqual(guard.main("idle"), 1)
+            self.assertEqual(call.call_count, 2)

@@ -49,7 +49,14 @@ def main(action):
     wol = subprocess.check_output(["/usr/sbin/ethtool", "enp86s0"], text=True)
     if "Wake-on: g" not in map(str.strip, wol.splitlines()):
         return 1
-    return subprocess.call(["/usr/bin/systemctl", "poweroff", "--no-block"])
+    # Let SSH deliver success and the relay mark the expected outage before
+    # systemd tears down SSH. Never infer success from a transport failure.
+    return subprocess.call([
+        "/usr/bin/systemd-run", "--quiet", "--collect",
+        "--unit=study-nuc-poweroff", "--on-active=5s",
+        "--timer-property=AccuracySec=100ms",
+        "/usr/bin/systemctl", "poweroff", "--no-block",
+    ])
 
 
 if __name__ == "__main__":

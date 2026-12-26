@@ -172,7 +172,7 @@ class Watch:
             return dict(state="idle")
         meta = json.loads(active.read_bytes())
         clip, name = meta["id"], meta["filename"]
-        if not re.fullmatch(r"\d{8}T\d{6}Z", clip):
+        if not re.fullmatch(r"\d{8}T\d{6}Z(?:-partial)?", clip):
             raise ValueError("invalid clip")
         if meta.get("recording_paused"):
             return dict(state="recording_paused")
