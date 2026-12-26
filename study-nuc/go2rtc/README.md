@@ -40,13 +40,31 @@ If the check fails, inspect the viewer and go2rtc and `ls -l /dev/v4l/by-id/`. C
 
 The target runs Debian 13 with docker.io, docker-compose v2, Docker enabled and an SSH account in the docker group. This membership grants root-equivalent access. Only go2rtc receives the capture device. UID 1000 and video GID 44 match this host. Verify the USB by-id link before reusing this config. The camera reports a generic serial, so use distinct physical USB paths if adding identical cameras.
 
-The camera service uses 192.168.1.77 on wired Ethernet with Wake-on-LAN. Wi-Fi provides backup SSH at a separate DHCP address. See [the power runbook](../power/README.md). If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together. For the logged-in GNOME account, AC idle suspend was disabled with the first command below. The second restores the previous behavior after 900 seconds.
+The camera service uses 192.168.1.77 on wired Ethernet with Wake-on-LAN. Wi-Fi provides backup SSH at a separate DHCP address. See [the power runbook](../power/README.md). If it changes, update compose.yaml, config/go2rtc.yaml, deploy.sh, latency.cjs and monitoring links together.
+
+### Disable AC idle suspend
+
+Configure the GNOME desktop and the Debian GDM login screen separately. After a headless boot the greeter runs as Debian-gdm. Its 900-second idle timer suspended this host even with the desktop preference disabled. Wake packets did not resume that sleep state. Scheduled shutdown and Ethernet wake from power-off are separate.
+
+Run the first command as the desktop user. For the remaining commands, use an administrator account while the greeter is active. They target the GDM profile through its session bus.
 
 ```sh
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
-# Restore only when retiring the camera server
-gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type suspend
+runtime="/run/user/$(id -u Debian-gdm)"
+gdm_power() {
+    sudo -H -u Debian-gdm env DCONF_PROFILE=gdm XDG_RUNTIME_DIR="$runtime" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+        gsettings "$1" org.gnome.settings-daemon.plugins.power "$2" "$3"
+}
+gdm_power set sleep-inactive-ac-type nothing
+gdm_power set sleep-inactive-ac-timeout 0
 ```
+
+Leave the login screen untouched for at least 17 minutes. Check that the count in `/sys/power/suspend_stats/success` stays unchanged and that the clips URL and both camera probes remain reachable. Inspect the previous suspend interval with `systemctl show systemd-suspend.service -p ExecMainStartTimestamp -p ExecMainExitTimestamp`.
+
+To restore the original AC policy, use the same function to run `gdm_power set sleep-inactive-ac-timeout 900` and `gdm_power set sleep-inactive-ac-type suspend`. As the desktop user, run `gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type suspend`.
+
+### Deploy the stack
 
 From this folder on the admin Mac, run `./deploy.sh`. It copies the stack files, validates Compose, pulls pinned images, builds the observer and recreates all services. Expect a brief viewing interruption. Check the player and health URL. To upgrade, update the image tag and digest together in Git. To roll back, run the same script from a checkout of the previous working revision. Merging alone does not deploy.
 
