@@ -19,3 +19,4 @@ recover() {
 }
 recover go2rtc usb-UnionImage_Co._Ltd_CCX2F3298_1234567890
 recover c920 usb-046d_HD_Pro_Webcam_C920
+recover c920b usb-046d_HD_Pro_Webcam_C920_F697F9AF
