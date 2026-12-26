@@ -10,6 +10,7 @@ h1{font-size:clamp(22px,3vw,32px)}a{color:#8ae8cc}iframe{width:100%;aspect-ratio
 section{padding:18px 0;border-bottom:1px solid #395052}small,p{color:#b6c4c7}output{display:block;font-weight:600;margin-top:6px}
 #review{color:#ffc37c}nav{justify-content:start}
 .views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:1rem}
+@media(min-width:940px){.views{grid-template-columns:repeat(3,minmax(0,1fr))}body{max-width:1680px}}
 .views a{display:inline-block;margin-bottom:.5rem}
 </style>
 <header><h1>Study NUC · Print monitor</h1><a href="/">Full-screen camera</a></header>
@@ -18,6 +19,8 @@ section{padding:18px 0;border-bottom:1px solid #395052}small,p{color:#b6c4c7}out
 <iframe title="Live Nebula camera" allow="autoplay; fullscreen" src="/stream.html?src=nebula&mode=webrtc"></iframe></div>
 <div><a href="/stream.html?src=c920&amp;mode=webrtc">Logitech C920 · opposite view ↗</a>
 <iframe title="Live C920 camera" allow="autoplay; fullscreen" src="/stream.html?src=c920&amp;mode=webrtc"></iframe></div>
+<div><a href="/stream.html?src=c920b&amp;mode=webrtc">Logitech C920 · third view ↗</a>
+<iframe title="Live second Logitech C920 camera" allow="autoplay; fullscreen" src="/stream.html?src=c920b&mode=webrtc"></iframe></div>
 </div>
 <section aria-live="polite">
 <div><small>Printer</small><output id="state">Connecting…</output></div>

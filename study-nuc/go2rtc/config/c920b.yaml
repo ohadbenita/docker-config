@@ -1,0 +1,15 @@
+app:
+  modules: [api, ws, rtsp, exec, webrtc, mp4]
+api:
+  allow_paths: ["/", "/api/ws", "/api/frame.mp4"]
+webrtc:
+  listen: ":8558"
+  candidates: ["192.168.1.77:8558"]
+  ice_servers: []
+streams:
+  c920b: >-
+    exec:ffmpeg -hide_banner -loglevel error -f v4l2 -input_format mjpeg -framerate 15
+    -video_size 1920x1080 -i /dev/video0 -an -c:v libx264 -threads 3 -preset veryfast
+    -tune zerolatency -pix_fmt yuv420p -crf 21 -g 15 -bf 0 -f rtsp -rtsp_transport tcp {output}
+preload:
+  c920b: video
