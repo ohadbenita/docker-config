@@ -72,6 +72,40 @@ class TestObserver(unittest.TestCase):
                     self.assertTrue((public / (job["id"] + ".mp4")).exists())
                     self.assertFalse((public / "telegram.json").exists())
 
+    def test_ha_completion_after_printer_disconnect(self):
+        frame = app.get(app.FRAME)
+        with tempfile.TemporaryDirectory(dir=app.DATA) as d:
+            root = Path(d)
+            public = root / 'public'
+            public.mkdir()
+            clip = '20261226T090457Z'
+            folder = root / clip
+            folder.mkdir()
+            (folder / '1.mp4').write_bytes(frame)
+            stamp = int(app.time.time())
+            active = root / 'active.json'
+            app.save(active, dict(id=clip, filename='NUC one-piece_PETG_7h48m9s.gcode', sample=stamp - 4))
+            with patch.multiple(app, DATA=root, PUBLIC=public, ACTIVE=active), \
+                    patch.object(app, 'get', side_effect=TimeoutError):
+                for notice in (None, dict(clip=clip, completed=stamp - 300),
+                               dict(clip=clip + '-partial', completed=stamp)):
+                    if notice:
+                        app.save(root / 'completion.json', notice)
+                    with self.assertRaises(TimeoutError):
+                        app.tick(None)
+                    self.assertTrue(active.exists())
+                app.save(root / 'completion.json', dict(clip=clip, completed=stamp))
+                for _ in range(2):
+                    with self.assertRaises(TimeoutError):
+                        app.tick(None)
+                self.submit.assert_called_once()
+                self.assertFalse(active.exists())
+                self.assertEqual(json.loads((root / 'delivery.json').read_text()),
+                                 dict(clip=clip, completed=stamp))
+                self.assertEqual(json.loads((public / 'telegram.json').read_text())['completed'], stamp)
+                with av.open(str(public / ('telegram-' + clip + '.mp4'))) as video:
+                    self.assertEqual(sum(1 for _ in video.decode(video=0)), 1)
+
     def test_lifecycle(self):
         frame = app.get(app.FRAME)
         status = dict(state="printing", filename="example", print_duration=120)

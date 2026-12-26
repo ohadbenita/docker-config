@@ -1,4 +1,5 @@
 """Read Moonraker and go2rtc. Keep all inference and recording on the NUC."""
+from http.client import HTTPException
 import io
 import json
 import os
@@ -136,7 +137,7 @@ def encode_video(source, target):
             stream.pix_fmt = "yuv420p"
             stream.thread_count = 2
             stream.options = {"preset": "veryfast", "crf": "23",
-                              "maxrate": str(42_000_000 * 8 * RATE // frames),
+                              "maxrate": str(min(16_000_000, 42_000_000 * 8 * RATE // frames)),
                               "bufsize": "3000000"}
             for index, frame in enumerate(movie.decode(video=0)):
                 scaled = frame.reformat(width=1280, height=720, format="yuv420p")
@@ -181,6 +182,9 @@ def finish(job, completed=None):
     if frames:
         render(frames, PUBLIC / (job["id"] + ".mp4"))
         print("Finalized", job["id"], len(frames))
+    if frames and completed is not None:
+        # Block shutdown before releasing active.json, including during encoding.
+        save(DATA / "delivery.json", dict(clip=job["id"], completed=completed))
     RECENT.clear()
     (PUBLIC / ("review-" + job["id"] + ".mp4")).unlink(missing_ok=True)
     ACTIVE.unlink()
@@ -192,16 +196,42 @@ def finish(job, completed=None):
         VIDEOS.submit(publish_video, job, completed)
 
 
+def completion_time(job):
+    notice = DATA / "completion.json"
+    if job and notice.exists():
+        info = json.loads(notice.read_text())
+        stamp = info["completed"]
+        if (info["clip"] == job["id"] and -5 <= stamp - job["sample"] <= 120
+                and -5 <= time.time() - stamp <= 240):
+            return stamp
+    return None
+
+
 def tick(model):
-    status = json.loads(get(PRINTER + "/printer/objects/query?print_stats"))["result"]["status"]["print_stats"]
+    job = json.loads(ACTIVE.read_text()) if ACTIVE.exists() else None
+    try:
+        status = json.loads(get(PRINTER + "/printer/objects/query?print_stats"))["result"]["status"]["print_stats"]
+    except (OSError, HTTPException, ValueError, KeyError, TypeError):
+        completed = completion_time(job)
+        if completed is not None:
+            finish(job, completed)
+        raise  # Keep the observer unavailable while Moonraker is offline.
     state, filename = status["state"], status["filename"]
     elapsed = status["print_duration"]
-    job = json.loads(ACTIVE.read_text()) if ACTIVE.exists() else None
+    if state in {"printing", "paused"}:
+        # A prior delivery can no longer justify an offline shutdown.
+        delivery = DATA / "delivery.json"
+        sent = DATA / "sent.json"
+        if delivery.exists() and sent.exists() and json.loads(delivery.read_text()) == json.loads(sent.read_text()):
+            delivery.unlink()
+    if job and state in {"printing", "paused"}:
+        (DATA / "completion.json").unlink(missing_ok=True)
     if job and (state in {"complete", "cancelled", "error", "standby"}
                 or (state in {"printing", "paused"} and
                     (filename != job["filename"] or elapsed + 2 < job["elapsed"]))):
         done = state == "complete" and filename == job["filename"]
-        finish(job, time.time() if done else None)
+        completed = completion_time(job) if state in {"standby", "complete"} else None
+        finish(job, time.time() if done else completed)
         job = None
 
     report = {"updated": datetime.now(timezone.utc).isoformat(), "state": state,
