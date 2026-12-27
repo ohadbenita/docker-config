@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 
+import layers
 import av
 import numpy as np
 import openvino as ov
@@ -178,7 +179,9 @@ def publish_video(job, completed):
 
 def finish(job, completed=None):
     folder = DATA / job["id"]
-    frames = sorted(folder.glob("*.mp4"))
+    frames = archive_frames(folder, job)
+    if job.get("mode") == "layers" and len(frames) < job["total_layers"]:
+        job["had_gap"] = True
     if frames:
         render(frames, PUBLIC / (job["id"] + ".mp4"))
         print("Finalized", job["id"], len(frames))
@@ -192,6 +195,9 @@ def finish(job, completed=None):
     # Only discard scratch frames after successfully publishing the complete MP4.
     for frame in frames:
         frame.unlink()
+    if job.get("mode") == "layers":
+        for sample in folder.glob("[0-9]*.mp4"):
+            sample.unlink()
     if frames and completed is not None:
         VIDEOS.submit(publish_video, job, completed)
 
@@ -207,10 +213,34 @@ def completion_time(job):
     return None
 
 
+def archive_frames(folder, job):
+    source = folder / "layers" if job.get("mode") == "layers" else folder
+    return sorted(source.glob("*.mp4"))
+
+
+def align(job, objects):
+    if job.get("mode") == "timed":
+        return 0
+    try:
+        offset = objects["virtual_sdcard"]["file_position"]
+        z = objects["motion_report"]["live_position"][2]
+        layout = layers.plan(PRINTER, job["filename"], job["id"])
+        layer = layers.current(layout, offset, z)
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, IndexError) as exc:
+        if "mode" not in job:
+            print("Using timed capture", repr(exc))
+            job["mode"] = "timed"
+        return 0
+    job.update(mode="layers", total_layers=len(layout[0]))
+    return layer
+
+
 def tick(model):
     job = json.loads(ACTIVE.read_text()) if ACTIVE.exists() else None
     try:
-        status = json.loads(get(PRINTER + "/printer/objects/query?print_stats"))["result"]["status"]["print_stats"]
+        objects = json.loads(get(PRINTER + "/printer/objects/query?print_stats"
+                                 "&virtual_sdcard=file_position&motion_report=live_position"))["result"]["status"]
+        status = objects["print_stats"]
     except (OSError, HTTPException, ValueError, KeyError, TypeError):
         completed = completion_time(job)
         if completed is not None:
@@ -236,34 +266,66 @@ def tick(model):
 
     report = {"updated": datetime.now(timezone.utc).isoformat(), "state": state,
               "failure_score": None, "review": False}
-    used = storage_used()
-    report.update(storage_bytes=used, limit_bytes=LIMIT, recording_paused=False)
+    report.update(recording_paused=False, limit_bytes=LIMIT)
+    interval = 10
     if state == "printing":
         if not job:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             job = {"id": stamp + ("-partial" if elapsed > 30 else ""),
                    "filename": filename, "streak": 0, "elapsed": elapsed}
-            save(ACTIVE, job)
+        elif "mode" not in job:
+            job["mode"] = "timed"  # Preserve pre-upgrade scratch frames.
         folder = DATA / job["id"]
+        layer = align(job, objects)
+        layered = job["mode"] == "layers"
+        if layered:
+            interval = 1
+        observe = not layered or time.time() - job.get("sample", 0) >= 9.5
+        capture = not layered or layer > job.get("layer", 0)
+        if not observe and (not capture or job.get("recording_paused")):
+            return 1
         data = get(FRAME)
-        with av.open(io.BytesIO(data)) as source:
-            image = next(source.decode(video=0)).to_image()
         now = time.time()
-        frames = sorted(folder.glob("*.mp4"))
-        recording = can_capture(used, frames, len(data))
+        frames = archive_frames(folder, job)
+        used = storage_used()
+        # Reserve the additional shadow sample when both writes coincide.
+        extra = len(data) if layered and observe and capture else 0
+        recording = can_capture(used + extra, frames, len(data))
         if recording:
             folder.mkdir(exist_ok=True)
-            path = folder / f"{time.time_ns()}.mp4"
-            atomic(path, data)
-            frames.append(path)
-            if len(frames) == 1 or now - job.get("preview", 0) >= 60:
-                render(frames[-240:], PUBLIC / "preview.mp4")
-                job["preview"] = now
+            if layered and observe:
+                # The shadow detector still needs fresh timestamped samples.
+                sample = folder / f"{time.time_ns()}.mp4"
+                atomic(sample, data)
+                for old in folder.glob("[0-9]*.mp4"):
+                    if old != sample:
+                        old.unlink()
+            if capture:
+                if layered:
+                    path = folder / "layers" / f"{layer:08d}.mp4"
+                    path.parent.mkdir(exist_ok=True)
+                    if layer > job.get("layer", 0) + 1:
+                        job["had_gap"] = True
+                    job["layer"] = layer
+                else:
+                    path = folder / f"{time.time_ns()}.mp4"
+                atomic(path, data)
+                if path not in frames:
+                    frames.append(path)
+                if len(frames) == 1 or now - job.get("preview", 0) >= 60:
+                    render(frames[-240:], PUBLIC / "preview.mp4")
+                    job["preview"] = now
         elif not job.get("recording_paused"):
             print("Recording paused for storage. Archive finished clips to resume.")
         if not recording:
             job["had_gap"] = True
         job["recording_paused"] = report["recording_paused"] = not recording
+        if not observe:
+            save(ACTIVE, job)
+            return 1
+        with av.open(io.BytesIO(data)) as source:
+            image = next(source.decode(video=0)).to_image()
+        report.update(capture_mode=job["mode"], layer=job.get("layer"), total_layers=job.get("total_layers"))
         value = score(model, image)
         previous = job["streak"] if now - job.get("sample", 0) < 25 else 0
         job["streak"] = previous + 1 if value >= 0.9 else 0
@@ -272,12 +334,16 @@ def tick(model):
         save(ACTIVE, job)
         report.update(failure_score=value, review=job["streak"] >= 3,
                       frames=len(frames), clip=job["id"])
+        report["storage_bytes"] = storage_used()
         if recording:
             with (folder / "scores.jsonl").open("a") as history:
                 print(json.dumps(report), file=history)
         if report["review"] or len(frames) % 30 == 1:
             print(report)
+    else:
+        report["storage_bytes"] = storage_used()
     save(PUBLIC / "status.json", report)
+    return interval
 
 
 if __name__ == "__main__":
@@ -287,8 +353,9 @@ if __name__ == "__main__":
     while True:
         start = time.monotonic()
         try:
-            tick(model)
+            interval = tick(model)
         except Exception as exc:
+            interval = 10
             print("Observer error", repr(exc))
             (PUBLIC / "status.json").unlink(missing_ok=True)
-        time.sleep(max(1, 10 - (time.monotonic() - start)))
+        time.sleep(max(0.1, interval - (time.monotonic() - start)))
