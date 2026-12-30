@@ -22,7 +22,7 @@ from PIL import Image, ImageOps
 DATA = Path("/data")
 PUBLIC = DATA / "public"
 ACTIVE = DATA / "active.json"
-PRINTER = os.environ.get("MOONRAKER", "http://172.16.1.129:7125")
+PRINTER = os.environ.get("MOONRAKER", "http://192.168.1.69:7125")
 FRAME = "http://go2rtc:1984/api/frame.mp4?src=nebula"
 RATE = 24
 RECENT = deque(maxlen=60)

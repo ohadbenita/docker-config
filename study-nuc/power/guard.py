@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 DATA = Path("/home/ohadbenita/stacks/go2rtc/data")
-URL = "http://172.16.1.129:7125/printer/objects/query?print_stats"
+URL = "http://192.168.1.69:7125/printer/objects/query?print_stats"
 IDLE = {"standby", "complete", "cancelled"}
 
 

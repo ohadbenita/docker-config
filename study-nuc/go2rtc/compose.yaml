@@ -63,7 +63,7 @@ services:
     user: "1000:1000"
     environment:
       RECORDING_LIMIT_BYTES: "25000000000"
-      MOONRAKER: http://172.16.1.129:7125
+      MOONRAKER: http://192.168.1.69:7125
       OPENVINO_TELEMETRY_OPTOUT: "1"
     volumes:
       - ./data:/data
