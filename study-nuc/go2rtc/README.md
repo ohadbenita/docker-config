@@ -93,7 +93,7 @@ Headless Chrome reported zero dropped frames, packet loss and freezes in these s
 
 ## Print observer
 
-The observer only sends GET requests to Moonraker at `192.168.1.69:7125`. It checks idle printers about every ten seconds. During supported prints it polls about once per second and keeps AI scoring and failure review on their independent ten-second schedule.
+The observer only sends GET requests to Moonraker at `creality.home.arpa:7125`. It checks idle printers about every ten seconds. During supported prints it polls about once per second and keeps AI scoring and failure review on their independent ten-second schedule.
 
 ### Layer timelapses
 

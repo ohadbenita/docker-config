@@ -15,7 +15,7 @@ import av
 import numpy as np
 
 DATA = Path("/data")
-PRINTER = "http://192.168.1.69:7125"
+PRINTER = "http://creality.home.arpa:7125"
 MARK = re.compile(rb"^;LAYER_CHANGE\r?\n;:([0-9.]+)\r?$", re.M)
 
 
