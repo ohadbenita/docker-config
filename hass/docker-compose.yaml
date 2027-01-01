@@ -88,7 +88,7 @@ services:
   zigbee2mqtt_main_floor:
     container_name: hass-zigbee2mqtt-main-floor
     restart: unless-stopped
-    image: koenkk/zigbee2mqtt:2.8.0
+    image: koenkk/zigbee2mqtt:2.15.0
     volumes:
       - /volume1/Media/SmartHome/Config/zigbee2mqtt/main-floor-data:/app/data
       - /run/udev:/run/udev:ro
@@ -106,7 +106,7 @@ services:
   zigbee2mqtt_upper_floor:
     container_name: hass-zigbee2mqtt-upper-floor
     restart: unless-stopped
-    image: koenkk/zigbee2mqtt:2.8.0
+    image: koenkk/zigbee2mqtt:2.15.0
     volumes:
       - /volume1/Media/SmartHome/Config/zigbee2mqtt/upper-floor-data:/app/data
       - /run/udev:/run/udev:ro
