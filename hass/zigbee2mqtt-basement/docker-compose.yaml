@@ -3,6 +3,8 @@ services:
     image: koenkk/zigbee2mqtt:2.8.0
     container_name: zigbee2mqtt-basement
     restart: unless-stopped
+    labels:
+      wud.watch: "true"
     environment:
       TZ: Asia/Jerusalem
     ports:
