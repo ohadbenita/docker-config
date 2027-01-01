@@ -98,7 +98,6 @@ services:
       - TZ=Asia/Jerusalem
       - ZIGBEE2MQTT_CONFIG_MQTT_SERVER=mqtt://hass-mosquitto:1883
     networks:
-      default: {}
       mqtt_internal: {}
     labels:
       - "wud.watch=true"
@@ -117,7 +116,6 @@ services:
       - TZ=Asia/Jerusalem
       - ZIGBEE2MQTT_CONFIG_MQTT_SERVER=mqtt://hass-mosquitto:1883
     networks:
-      default: {}
       mqtt_internal: {}
     labels:
       - "wud.watch=true"
