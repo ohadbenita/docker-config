@@ -1,0 +1,18 @@
+services:
+  zigbee2mqtt:
+    image: koenkk/zigbee2mqtt:2.8.0
+    container_name: zigbee2mqtt-basement
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Jerusalem
+    ports:
+      - "8092:8080"
+    volumes:
+      - /volume1/Media/SmartHome/Config/zigbee2mqtt/basement-data:/app/data
+    networks:
+      - mqtt_internal
+
+networks:
+  mqtt_internal:
+    external: true
+    name: hass_mqtt_internal
