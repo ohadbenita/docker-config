@@ -8,7 +8,7 @@ Create the bind-mounted data directory and place a private `configuration.yaml` 
 version: 5
 mqtt:
   server: mqtt://hass-mosquitto:1883
-  base_topic: zigbee2mqtt_basement
+  base_topic: z2m-basement
   client_id: zigbee2mqtt_basement
   user: REPLACE_ME
   password: REPLACE_ME
