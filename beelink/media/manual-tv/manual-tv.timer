@@ -1,0 +1,10 @@
+[Unit]
+Description=Check manual media downloads every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target
