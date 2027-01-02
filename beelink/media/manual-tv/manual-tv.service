@@ -1,0 +1,15 @@
+[Unit]
+Description=Categorize new completed TV episodes in Transmission for Sonarr
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+User=ohadbenita
+WorkingDirectory=/opt/stacks/media/manual-tv
+ExecStart=/usr/bin/python3 categorize.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/stacks/media/manual-tv
+PrivateTmp=yes
+TimeoutStartSec=90
