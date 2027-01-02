@@ -1,9 +1,9 @@
 [Unit]
-Description=Check manual TV downloads every minute
+Description=Check manual media downloads every five minutes
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=1min
+OnUnitActiveSec=5min
 AccuracySec=2s
 
 [Install]
